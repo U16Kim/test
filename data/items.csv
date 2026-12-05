@@ -3,3 +3,5 @@ resident_tax,住民税（市区町村民税＋都道府県民税）,amount,true,
 national_health_insurance,国民健康保険料（年額）,amount,true,toddler;senior
 childcare_fee,保育料（年額）,amount,true,toddler
 child_medical_aid,子ども医療費助成（対象年齢・自己負担）,flag,false,toddler
+child_cash_support,東京都018サポート（月5000円×子の人数。マイナスは受け取り）,amount,false,toddler
+perinatal_gift,出産時の応援ギフト（出産時のみ・年額には含めない）,flag,false,toddler

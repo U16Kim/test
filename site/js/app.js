@@ -5,7 +5,7 @@ import { buildRows, drivers, sensitivity, sortRows } from "./analyze.js";
 import { renderHero, renderChart, renderDrivers, renderSensitivity, renderLegend } from "./dashboard.js";
 
 const $ = (id) => document.getElementById(id);
-const state = { personaId: null, scenarioId: null, inputCode: null, extras: [], neighbors: true, baseline: null, target: null, mode: "diff", sort: "cheap" };
+const state = { personaId: null, scenarioId: null, inputCode: null, extras: [], neighbors: true, baseline: null, target: null, mode: "diff", sort: "cheap", support: true };
 let data, config, byCode, map, layer;
 const requested = new Set();
 
@@ -93,7 +93,7 @@ function refresh() {
   const c = compute();
   const codes = c.shown.map((m) => m.code);
   const baseCode = codes.includes(state.baseline) ? state.baseline : c.baselineCode;
-  const rows = sortRows(buildRows(scenario, codes, baseCode), state.sort);
+  const rows = sortRows(buildRows(scenario, codes, baseCode, { support: state.support }), state.sort);
   const base = rows.find((r) => r.code === baseCode) ?? { code: baseCode, name: "", total: null, diff: null, parts: [] };
   let target = rows.find((r) => r.code === state.target && r.code !== baseCode);
   if (!target) {
@@ -235,6 +235,7 @@ async function main() {
     refresh();
   });
   $("make-base").addEventListener("click", (e) => { state.baseline = e.currentTarget.dataset.code; state.target = null; refresh(); });
+  $("support").addEventListener("change", (e) => { state.support = e.target.checked; refresh(); });
   $("neighbors").addEventListener("change", (e) => { state.neighbors = e.target.checked; refresh(); });
 }
 main();

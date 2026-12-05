@@ -140,6 +140,7 @@ function drawMap(scenario, shown) {
 
 async function main() {
   try { await load(); } catch (e) { setMessage("データを読み込めませんでした。時間をおいて、もう一度お試しください。"); return; }
+  $("checked-on").textContent = data.compare.generated_on;
   state.personaId = personas()[0]?.persona_id ?? null;
   renderPersonaButtons();
   const list = $("muni-list");

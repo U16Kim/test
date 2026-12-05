@@ -167,6 +167,100 @@ def yokohama_childcare(total: int) -> int:
     return yokohama_monthly(base) * 12
 
 
+# ---- 高齢者夫妻（70代前半・年金のみ・国保） ----
+SENIOR_PENSIONS = {"low": 3_000_000, "mid": 4_000_000, "high": 5_000_000}   # 夫婦の公的年金収入の合計
+SENIOR_WIFE = 1_100_000        # 妻の年金収入（国民年金＋少額の厚生年金を想定）。残りを夫が受け取る
+SPOUSE_ELDER = 380_000         # 住民税の老人控除対象配偶者（妻70歳以上・夫の合計所得900万円以下）
+SENIOR_ADJ = 7_500             # 調整控除=(基礎控除の差5万円+配偶者控除の差10万円)×5%
+URL_PENSION = "https://www.nenkin.go.jp/denshibenri_kojin/denshibenri_rorei/denshi_fuyo/shinsei_fuyo.files/fuyotebiki_kd20225.pdf"
+URL_NONTAX = "https://www.city.minato.tokyo.jp/kazei/2025_zeiseikaisei_01.html"
+SENIOR_HOUSEHOLD = ("夫婦（ともに70代前半・年金のみ・国保加入）。妻の年金収入は110万円（所得0円）、残りを夫が受け取る。"
+                    "夫は65歳以上の公的年金等控除を受け、妻を老人控除対象配偶者とする。介護保険は第1号被保険者として夫婦それぞれに保険料がかかる")
+
+
+def pension_income(a: int) -> int:
+    """65歳以上・年金のみの雑所得（公的年金等控除は330万円まで110万円、330〜410万円は収入×25%+27.5万円）。"""
+    if a <= 3_300_000:
+        return max(0, a - 1_100_000)
+    return int(a * 0.75 - 275_000)
+
+
+def senior_incomes(total: int):
+    return pension_income(total - SENIOR_WIFE), pension_income(SENIOR_WIFE)
+
+
+def resident_tax_senior(code: str, total: int) -> int:
+    t = TAX[code]
+    h, w = senior_incomes(total)
+    s = 0
+    if h > 350_000 * 2 + 100_000 + 210_000:      # 夫は配偶者がいるため非課税限度101万円
+        taxable = max(0, h - BASIC - SPOUSE_ELDER) // 1000 * 1000
+        s += fl100(taxable * t["rate"] - SENIOR_ADJ) + t["per_cap"]
+    if w > 450_000:                             # 妻の非課税限度45万円
+        s += fl100(max(0, w - BASIC) // 1000 * 1000 * t["rate"] - 2500) + t["per_cap"]
+    return s
+
+
+def nhi_reduction_rate(judge: int, pension_earners: int, insured: int = 2) -> float:
+    """均等割の7割・5割・2割軽減（令和8年度の判定基準）。judge=軽減判定所得。"""
+    extra = 100_000 * max(0, pension_earners - 1)
+    if judge <= 430_000 + extra:
+        return 0.7
+    if judge <= 430_000 + extra + 310_000 * insured:
+        return 0.5
+    if judge <= 430_000 + extra + 570_000 * insured:
+        return 0.2
+    return 0
+
+
+def nhi_senior(code: str, total: int) -> int:
+    n = NHI[code]
+    h, w = senior_incomes(total)
+    base = max(0, h - BASIC) + max(0, w - BASIC)
+    judge = max(0, h - 150_000) + max(0, w - 150_000)       # 65歳以上は公的年金所得から15万円を引いて判定
+    earners = sum(1 for a in (total - SENIOR_WIFE, SENIOR_WIFE) if a > 1_250_000)
+    cut = nhi_reduction_rate(judge, earners)
+    out = 0
+    for key in ("med", "sup", "kid"):
+        rate, per, cap = n[key]
+        out += min(cap, fl100(base * rate + per * ADULTS * (1 - cut)))
+    return out
+
+
+# 第1号介護保険料（令和6〜8年度・年額）。(妻・低, 夫・低, 妻・中高, 夫・中高, 出典, 年度, 補足)
+#  低 = 世帯全員非課税（妻は年金等が82.65万円超120万円以下、夫は120万円超）
+#  中高 = 妻は本人非課税で世帯に課税者あり（82.65万円超）、夫は本人課税で合計所得（年金所得を除く）が低い段階
+CARE1 = {
+    "13112": (36550, 48984, 75360, 86664, "https://www.city.setagaya.lg.jp/02061/2285.html", "2026", ""),
+    "13102": (33960, 49080, 75600, 87000, "https://www.city.chuo.lg.jp/documents/3517/2026hokenryou.pdf", "2026", ""),
+    "13103": (34560, 46080, 76800, 80640, "https://www.city.minato.tokyo.jp/kaigohoken/kenko/fukushi/kaigo/hokenryo.html", "2026",
+              "妻の第5段階は基準額（月額6,400円×12）から算出（表に第5段階の行がなかった）"),
+    "13104": (27720, 51480, 79200, 87120, "https://www.city.shinjuku.lg.jp/fukushi/file07_02_00006.html", "2026", ""),
+    "13105": (31600, 50300, 73300, 84300, "https://www.city.bunkyo.lg.jp/tetsuzuki/kaigo/hokensyou/hokenryou/hokenryougaku.html", "2026", ""),
+    "13111": (31680, 51480, 79200, 87120, "https://www.city.ota.tokyo.jp/seikatsu/fukushi/kaigo/kaigohoken.html", "2026", ""),
+    "13113": (20000, 35600, 60000, 75500, "https://www.city.shibuya.tokyo.jp/kenko/kaigo/kaigo-hoken/kaigo_hokenryo.html", "2026",
+              "渋谷区は区の公費投入で低所得段階が大きく軽減されている"),
+    "13117": (31324, 52836, 75480, 90600, "https://www.city.kita.lg.jp/socialcare-health/nursing/1001813/1001814.html", "2025",
+              "出典ページは令和7年度の表（同じ計画期間の料率）。令和8年度の表示は未照合"),
+    "13118": (37368, 56883, 83040, 91344, "https://www.city.arakawa.tokyo.jp/a029/kaigo/kaigohokenryo/hokenryo.html", "2026", ""),
+    "13119": (34000, 53500, 78200, 89900, "https://www.city.itabashi.tokyo.jp/kenko/kaigo/1003680/1003681.html", "2026",
+              "妻の第5段階は基準額（月額6,520円×12、100円未満切捨て）から算出（取得できた表に行がなかった）"),
+    "14100": (27000, 46470, 79440, 85000, "https://www.city.yokohama.lg.jp/kenko-iryo-fukushi/fukushi-kaigo/koreisha-kaigo/kaigo-hoken/heart-page.files/0304_20260605.pdf", "2026",
+              "横浜市は第6段階が基準額。表の段階番号は他市と異なる"),
+    "14130": (30210, 52990, 79090, 90960, "https://www.city.kawasaki.jp/350/cmsfiles/contents/0000125/125684/hokenryoudankai202408.pdf", "2026",
+              "段階番号は表の崩れで特定できず、料率（0.382・0.67・1.0・1.15）で対応づけた"),
+    "11100": (30700, 52600, 76800, 84500, "https://www.city.saitama.lg.jp/002/003/003/001/001/p002553.html", "2026", ""),
+}
+
+
+def care1_premium(code: str, total: int):
+    if code not in CARE1:
+        return None
+    wl, hl, wm, hm = CARE1[code][:4]
+    h, w = senior_incomes(total)
+    return wl + hl if h <= 1_010_000 else wm + hm
+
+
 EXAM_HOUSEHOLD = ("夫婦（40代後半〜50代・共働き・国保加入）と、高校3年生の子1人（17歳。受験生）。世帯の給与収入を夫6割・妻4割とし、"
                   "扶養控除は収入の多い夫が受ける。夫婦とも40〜64歳のため国保の介護分がかかる")
 HOUSEHOLD = "夫婦（30代・共働き・国保加入）と3歳・0歳の子。世帯の給与収入を夫6割・妻4割とし、3歳児・0歳児とも認可保育所（標準時間）を利用"
@@ -239,6 +333,8 @@ def main():
             for k, v in INCOMES.items()]
     scen += [(f"exam_{k}", "exam", "大学受験生がいる家庭", f"世帯年収{v // 10000}万円", v, EXAM_HOUSEHOLD)
              for k, v in EXAM_INCOMES.items()]
+    scen += [(f"senior_{k}", "senior", "高齢者夫妻", f"年金収入{v // 10000}万円（夫婦合計）", v, SENIOR_HOUSEHOLD)
+             for k, v in SENIOR_PENSIONS.items()]
     with open("data/scenarios.csv", "w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)
         w.writerow(["scenario_id", "persona_id", "persona_label", "label", "annual_income_yen", "household_note"])
@@ -321,6 +417,27 @@ def main():
             else:
                 add(code, sid, "child_cash_support", status="unconfirmed",
                     note="東京都の018サポートに相当する継続的な定額給付は、公式資料で確認できていない（国の児童手当は全国共通のため比べていない）")
+
+    for k, v in SENIOR_PENSIONS.items():
+        sid = f"senior_{k}"
+        for code in ("13112", "14130", "11100", "14100", *WARD_CODES):
+            add(code, sid, "resident_tax", resident_tax_senior(code, v),
+                note=f"{TAX[code]['note']}。夫は公的年金等控除後の所得に基礎控除と老人控除対象配偶者控除（38万円）、調整控除あり。夫の所得が101万円以下、妻が45万円以下なら非課税。社会保険料控除など他の控除は含めない概算。森林環境税は含めない",
+                url=TAX[code]["url"])
+            add(code, sid, "national_health_insurance", nhi_senior(code, v),
+                note="医療分・支援金分・子ども分の合計（65〜74歳は介護分なし）。賦課基準額は年金所得−43万円。均等割は低所得の軽減（7割・5割・2割）を適用（子ども分にも適用した想定で、自治体の運用は未照合）。概算（端数処理は各自治体で異なる）"
+                     + ("。特別区の統一保険料率（出典は杉並区の公表ページ、他区の個別ページとの照合は未実施）" if code in UNIFIED_WARDS or code == "13112" else ""),
+                url=NHI[code]["url"])
+            amt = care1_premium(code, v)
+            if amt is None:
+                add(code, sid, "long_term_care_premium_1", status="unconfirmed",
+                    note="第1号介護保険料（令和6〜8年度）の段階表を、公式ページでまだ確認できていない")
+            else:
+                info = CARE1[code]
+                add(code, sid, "long_term_care_premium_1", amt,
+                    note="第1号介護保険料（夫婦2人分・年額）。" + ("世帯全員が住民税非課税の段階（妻は年金等82.65万円超120万円以下、夫は120万円超）" if amt == info[0] + info[1] else "妻は本人非課税で世帯に課税者がいる段階、夫は本人課税で合計所得（年金所得を除く）が低い段階")
+                         + ("。" + info[6] if info[6] else ""),
+                    url=info[4], fy=info[5])
 
     with open("data/facts.csv", "w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)

@@ -37,7 +37,7 @@ function personas() {
   return [...seen.values()];
 }
 
-const COMING_SOON = ["高齢者夫妻", "要介護者がいる世帯"];
+const COMING_SOON = ["要介護者がいる世帯"];
 
 function personaScenarios() {
   return data.compare.scenarios.filter((x) => x.persona_id === state.personaId);

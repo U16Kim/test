@@ -171,3 +171,48 @@ def test_generated_senior_facts(tmp_path, monkeypatch):
     for r in senior:
         if r["status"] == "confirmed":
             assert r["source_url"].startswith("http") and r["fiscal_year"] and r["checked_on"]
+
+
+# ---- 幼児がいる家庭・世帯年収300万円（夫180万円・妻120万円。夫は住民税非課税、国保は5割軽減） ----
+def test_income_300_is_the_lowest_toddler_scenario():
+    assert list(c.INCOMES.values())[0] == 3_000_000
+    assert list(c.INCOMES.values()) == sorted(c.INCOMES.values())
+
+
+def test_resident_tax_300_husband_exempt_wife_taxed():
+    # 夫: 給与所得115万円。本人＋妻（所得55万円≦58万円）＋子2人の4人 → 非課税限度171万円以下で非課税
+    # 妻: 給与所得55万円 > 45万円 → 課税所得12万円×10%−調整控除2,500円=9,500円＋均等割4,000円
+    assert c.resident_tax("13112", 3_000_000, kids=2) == 13_500
+    assert c.resident_tax("14130", 3_000_000, kids=2) == 13_800   # 12万円×10.025%−2,500円=9,530円→9,500円＋4,300円
+    # 子の人数を数えなければ夫は課税になってしまう（限度が低くなる）
+    assert c.resident_tax("13112", 3_000_000, kids=0) > 13_500
+    assert c.resident_tax("13112", 5_000_000, kids=2) == c.resident_tax("13112", 5_000_000)
+
+
+def test_nhi_300_five_tenths_reduction():
+    # 軽減判定: 総所得金額等170万円 ≦ 43万円＋10万円＋31万円×4人=177万円 → 5割軽減
+    assert c.nhi_cut(3_000_000, 2, 0) == 0.5
+    # 賦課基準額84万円。均等割は (大人2＋未就学児2×0.5)×(1−0.5)=1.5人分
+    #   医療 840,000×7.51%+47,600×1.5=134,484→134,400 / 支援金 840,000×2.80%+17,600×1.5=49,920→49,900
+    #   子ども分 840,000×0.27%+1,873×2×0.5=4,141→4,100
+    assert c.nhi("13112", 3_000_000) == 134_400 + 49_900 + 4_100
+    assert c.nhi_cut(5_000_000, 2, 0) == 0           # 500万円以上は軽減なし（従来どおり）
+    assert c.nhi_cut(9_000_000, 0, 1) == 0
+
+
+def test_childcare_300_uses_only_taxed_wife():
+    # 夫は非課税のため、所得割相当額は妻の12万円×6%=7,200円のみ
+    assert c.kawasaki_childcare(3_000_000) == 1_900 * 12     # C3（5,000円以上48,600円未満）
+    assert c.yokohama_childcare(3_000_000) == 2_900 * 12     # 所得割1〜10,000円の階層
+
+
+def test_generated_300_scenario(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "data").mkdir()
+    c.main()
+    sc = list(csv.DictReader(open("data/scenarios.csv", encoding="utf-8")))
+    assert [r["label"] for r in sc if r["persona_id"] == "toddler"][0] == "世帯年収300万円"
+    rows = list(csv.DictReader(open("data/facts.csv", encoding="utf-8")))
+    tax = {r["muni_code"]: r for r in rows if r["scenario_id"] == "toddler_vlow" and r["item_id"] == "resident_tax"}
+    assert len(tax) == 26 and tax["13112"]["amount_yen"] == "13500"
+    assert "非課税" in tax["13112"]["note"]

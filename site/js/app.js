@@ -45,7 +45,7 @@ function personaScenarios() {
 
 function currentScenario() {
   const list = personaScenarios();
-  return list.find((x) => x.scenario_id === state.scenarioId) ?? list[Math.min(1, list.length - 1)];
+  return list.find((x) => x.scenario_id === state.scenarioId) ?? list[Math.floor(list.length / 2)];
 }
 
 function renderPersonaButtons() {

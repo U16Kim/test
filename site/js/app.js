@@ -37,7 +37,7 @@ function personas() {
   return [...seen.values()];
 }
 
-const COMING_SOON = ["大学受験生がいる家庭", "高齢者夫妻", "要介護者がいる世帯"];
+const COMING_SOON = ["高齢者夫妻", "要介護者がいる世帯"];
 
 function personaScenarios() {
   return data.compare.scenarios.filter((x) => x.persona_id === state.personaId);
@@ -116,7 +116,7 @@ function refresh() {
   $("why").hidden = target.code === baseCode;
   if (target.code !== baseCode) {
     $("drivers").innerHTML = renderDrivers(drivers(target, base));
-    $("sens").innerHTML = renderSensitivity(sensitivity(personaScenarios(), baseCode, target.code), scenario.label);
+    $("sens").innerHTML = renderSensitivity(sensitivity(personaScenarios(), baseCode, target.code, { support: state.support }), scenario.label);
   }
   $("result").innerHTML = renderComparison({
     scenario, baselineCode: baseCode, shown: c.shown, unsupported: c.unsupported, note: c.note,

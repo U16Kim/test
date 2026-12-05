@@ -8,6 +8,7 @@ import math
 
 TODAY = "2026-12-05"
 INCOMES = {"low": 5_000_000, "mid": 7_000_000, "high": 9_000_000}   # 世帯の給与収入合計
+EXAM_INCOMES = {"low": 7_000_000, "mid": 9_000_000, "high": 11_000_000}   # 受験生世帯（親は40代後半〜50代）
 SPLIT = (0.6, 0.4)                                                   # 夫・妻
 BASIC = 430_000                                                      # 住民税の基礎控除（合計所得2,400万円以下）
 
@@ -60,12 +61,18 @@ for _c in WARD_CODES:   # 特別区は都税の仕組みが共通（特別区民
 ADJ = 2500   # 調整控除（基礎控除の差5万円×5%）。各団体の公式ページで最低額2,500円または5%の算式
 
 
-def resident_tax(code: str, total: int) -> int:
+DEPENDENT = 330_000   # 16歳以上19歳未満の扶養控除（住民税・一般扶養）
+ADJ_DEPENDENT = 2500  # 扶養控除の差5万円（所得税38万円−住民税33万円）×5%
+
+
+def resident_tax(code: str, total: int, dependents: int = 0) -> int:
+    """dependents は16〜18歳の扶養親族の数。収入の多い方（夫）が扶養控除を受けるとして計算する。"""
     t = TAX[code]
     s = 0
-    for a in earners(total):
-        taxable = max(0, salary_income(a) - BASIC) // 1000 * 1000
-        s += fl100(taxable * t["rate"] - ADJ) + t["per_cap"]
+    for i, a in enumerate(earners(total)):
+        d = dependents if i == 0 else 0
+        taxable = max(0, salary_income(a) - BASIC - DEPENDENT * d) // 1000 * 1000
+        s += fl100(taxable * t["rate"] - ADJ - ADJ_DEPENDENT * d) + t["per_cap"]
     return s
 
 
@@ -92,17 +99,38 @@ NHI["13123"] = dict(med=(0.0783, 48900, 670000), sup=(0.0284, 17400, 260000), ki
 ADULTS, UNDER_SCHOOL = 2, 2   # 未就学児は医療・支援金分の均等割が5割軽減
 
 
-def nhi(code: str, total: int) -> int:
+def nhi(code: str, total: int, under_school: int = UNDER_SCHOOL, school_age: int = 0) -> int:
+    """under_school=未就学児の数、school_age=就学児（18歳以下）の数。子ども分の均等割は18歳以下が全額軽減。"""
     n = NHI[code]
     base = sum(max(0, salary_income(a) - BASIC) for a in earners(total))
     if code == "14130":                      # 川崎市独自軽減: 16歳未満1人につき33万円を賦課基準額から控除
-        base = max(0, base - 330_000 * UNDER_SCHOOL)
-    head = ADULTS + UNDER_SCHOOL * 0.5
+        base = max(0, base - 330_000 * under_school)
+    head = ADULTS + under_school * 0.5 + school_age
     out = 0
     for key, heads in (("med", head), ("sup", head), ("kid", ADULTS)):
         rate, per, cap = n[key]
         out += min(cap, fl100(base * rate + per * heads))
     return out
+
+
+# ---- 国保の介護分（40〜64歳の夫婦2人。所得割は賦課基準額に、均等割は2人分） ----
+_C_UNI = ("https://www.city.suginami.tokyo.jp/s035/news/24763.html")
+CARE = {  # (所得割率, 均等割額, 上限, 出典)
+    "13112": (0.0243, 17800, 170000, "https://www.city.setagaya.lg.jp/documents/31618/1-1.pdf"),
+    "14130": (0.0267, 15828, 170000, "https://www.city.kawasaki.jp/350/page/0000187752.html"),
+    "11100": (0.0237, 16100, 170000, "https://www.city.saitama.lg.jp/001/153/002/004/p010020.html"),
+    "14100": (0.0284, 16200, 170000, "https://www.city.yokohama.lg.jp/kurashi/koseki-zei-hoken/kokuho/hokenryo/r7hokennryouritu.html"),
+}
+for _c in WARD_CODES:
+    CARE[_c] = (0.0243, 17800, 170000, _C_UNI)
+CARE["13114"] = (0.0253, 17700, 170000, NHI["13114"]["url"])
+CARE["13123"] = (0.0245, 17400, 170000, NHI["13123"]["url"])
+
+
+def care_premium(code: str, total: int) -> int:
+    rate, per, cap, _ = CARE[code]
+    base = sum(max(0, salary_income(a) - BASIC) for a in earners(total))
+    return min(cap, fl100(base * rate + per * ADULTS))
 
 
 # ---- 保育料（0歳児・保育標準時間・第2子） ----
@@ -139,6 +167,8 @@ def yokohama_childcare(total: int) -> int:
     return yokohama_monthly(base) * 12
 
 
+EXAM_HOUSEHOLD = ("夫婦（40代後半〜50代・共働き・国保加入）と、高校3年生の子1人（17歳。受験生）。世帯の給与収入を夫6割・妻4割とし、"
+                  "扶養控除は収入の多い夫が受ける。夫婦とも40〜64歳のため国保の介護分がかかる")
 HOUSEHOLD = "夫婦（30代・共働き・国保加入）と3歳・0歳の子。世帯の給与収入を夫6割・妻4割とし、3歳児・0歳児とも認可保育所（標準時間）を利用"
 
 UNIFIED_WARDS = [c for c in WARD_CODES if c not in ("13114", "13123")]
@@ -207,6 +237,8 @@ PERINATAL_TOKYO = ("東京都出産・子育て応援事業（赤ちゃんファ
 def main():
     scen = [(f"toddler_{k}", "toddler", "幼児がいる家庭", f"世帯年収{v // 10000}万円", v, HOUSEHOLD)
             for k, v in INCOMES.items()]
+    scen += [(f"exam_{k}", "exam", "大学受験生がいる家庭", f"世帯年収{v // 10000}万円", v, EXAM_HOUSEHOLD)
+             for k, v in EXAM_INCOMES.items()]
     with open("data/scenarios.csv", "w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)
         w.writerow(["scenario_id", "persona_id", "persona_label", "label", "annual_income_yen", "household_note"])
@@ -262,6 +294,33 @@ def main():
                 note="東京都の018サポートに相当する継続的な定額給付は、公式資料で確認できていない（国の児童手当は全国共通のため比べていない）")
             add(code, sid, "perinatal_gift", status="unconfirmed",
                 note="国の妊婦のための支援給付（全国共通）以外の市独自の出産時給付は、確認できていない")
+
+    medical = {(r[0]): r for r in rows if r[1] == "toddler_mid" and r[2] == "child_medical_aid"}
+    for k, v in EXAM_INCOMES.items():
+        sid = f"exam_{k}"
+        for code in ("13112", "14130", "11100", "14100", *WARD_CODES):
+            add(code, sid, "resident_tax", resident_tax(code, v, dependents=1),
+                note=f"{TAX[code]['note']}。扶養控除（16〜18歳・33万円）を収入の多い夫が受け、調整控除に扶養分を加算。その他の所得控除は基礎控除のみ・森林環境税は含めない概算。給与所得は令和8年度の算式",
+                url=TAX[code]["url"])
+            add(code, sid, "national_health_insurance", nhi(code, v, under_school=0, school_age=1),
+                note="医療分・支援金分・子ども分の合計（介護分は別項目）。夫婦と17歳の子の3人で均等割。子ども分の均等割は18歳以下が全額軽減のため夫婦2人分。所得による均等割軽減は対象外の所得。概算（端数処理は各自治体で異なる）"
+                     + ("。特別区の統一保険料率（出典は杉並区の公表ページ、他区の個別ページとの照合は未実施）" if code in UNIFIED_WARDS or code == "13112" else ""),
+                url=NHI[code]["url"])
+            rate, per, cap, url = CARE[code]
+            add(code, sid, "long_term_care_premium", care_premium(code, v),
+                note=f"国保の介護納付金分（40〜64歳）。所得割{rate * 100:.2f}%（賦課基準額）＋均等割{per:,}円×夫婦2人、上限{cap:,}円。概算"
+                     + ("。横浜市は出典ページが令和7年度の料率表で、令和8年度の改定は未確認" if code == "14100" else "")
+                     + ("。中野区の率は事業概要（令和8年度）の表の列を読み替えたもので、計算方法ページでの照合は未実施" if code == "13114" else ""),
+                url=url)
+            if code in medical:
+                add(code, sid, "child_medical_aid", text=medical[code][5], url=medical[code][7])
+            if code in ("13112", *WARD_CODES):
+                add(code, sid, "child_cash_support", -60000,
+                    note="都内在住の0〜18歳に月額5,000円（年6万円）、所得制限なし。モデル世帯は子1人（17歳）で年間満額として計算",
+                    url=URL_018)
+            else:
+                add(code, sid, "child_cash_support", status="unconfirmed",
+                    note="東京都の018サポートに相当する継続的な定額給付は、公式資料で確認できていない（国の児童手当は全国共通のため比べていない）")
 
     with open("data/facts.csv", "w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)

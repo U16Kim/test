@@ -7,10 +7,11 @@ import csv
 import math
 
 TODAY = "2026-12-05"
-INCOMES = {"low": 5_000_000, "mid": 7_000_000, "high": 9_000_000}   # 世帯の給与収入合計
+INCOMES = {"vlow": 3_000_000, "low": 5_000_000, "mid": 7_000_000, "high": 9_000_000}   # 世帯の給与収入合計
 EXAM_INCOMES = {"low": 7_000_000, "mid": 9_000_000, "high": 11_000_000}   # 受験生世帯（親は40代後半〜50代）
 SPLIT = (0.6, 0.4)                                                   # 夫・妻
 BASIC = 430_000                                                      # 住民税の基礎控除（合計所得2,400万円以下）
+CHILDREN = 2                                                         # 幼児ペルソナの子の数（3歳・0歳）
 
 
 def salary_income(a: int) -> int:
@@ -65,11 +66,28 @@ DEPENDENT = 330_000   # 16歳以上19歳未満の扶養控除（住民税・一�
 ADJ_DEPENDENT = 2500  # 扶養控除の差5万円（所得税38万円−住民税33万円）×5%
 
 
-def resident_tax(code: str, total: int, dependents: int = 0) -> int:
-    """dependents は16〜18歳の扶養親族の数。収入の多い方（夫）が扶養控除を受けるとして計算する。"""
+def nontax_limit(persons: int) -> int:
+    """均等割・所得割がともにかからない合計所得の上限（1級地: 35万円×人数＋10万円、扶養等がいれば＋21万円）。"""
+    return 350_000 * persons + 100_000 + (210_000 if persons > 1 else 0)
+
+
+def exempt_flags(total: int, dependents: int = 0, kids: int = 0):
+    """[夫, 妻] が住民税非課税か。夫の人数は本人＋同一生計配偶者（妻の所得58万円以下）＋扶養親族（16歳未満の子を含む）。
+    妻は夫の控除対象配偶者でも、自分の判定は本人のみ（45万円）で行う。"""
+    inc = [salary_income(a) for a in earners(total)]
+    persons = 1 + (1 if inc[1] <= 580_000 else 0) + dependents + kids
+    return [inc[0] <= nontax_limit(persons), inc[1] <= nontax_limit(1)]
+
+
+def resident_tax(code: str, total: int, dependents: int = 0, kids: int = 0) -> int:
+    """dependents は16〜18歳の扶養親族の数（扶養控除を受ける）。kids は16歳未満の子の数（控除はないが非課税判定の人数に入る）。
+    収入の多い方（夫）が扶養控除を受けるとして計算する。非課税の人は0円。"""
     t = TAX[code]
     s = 0
+    ex = exempt_flags(total, dependents, kids)
     for i, a in enumerate(earners(total)):
+        if ex[i]:
+            continue
         d = dependents if i == 0 else 0
         taxable = max(0, salary_income(a) - BASIC - DEPENDENT * d) // 1000 * 1000
         s += fl100(taxable * t["rate"] - ADJ - ADJ_DEPENDENT * d) + t["per_cap"]
@@ -99,15 +117,24 @@ NHI["13123"] = dict(med=(0.0783, 48900, 670000), sup=(0.0284, 17400, 260000), ki
 ADULTS, UNDER_SCHOOL = 2, 2   # 未就学児は医療・支援金分の均等割が5割軽減
 
 
+def nhi_cut(total: int, under_school: int = UNDER_SCHOOL, school_age: int = 0) -> float:
+    """均等割の7割・5割・2割軽減の率。判定は世帯の総所得金額等（基礎控除前）、被保険者は夫婦＋子。"""
+    judge = sum(salary_income(a) for a in earners(total))
+    n_earners = sum(1 for a in earners(total) if salary_income(a) > 0)
+    return nhi_reduction_rate(judge, n_earners, ADULTS + under_school + school_age)
+
+
 def nhi(code: str, total: int, under_school: int = UNDER_SCHOOL, school_age: int = 0) -> int:
-    """under_school=未就学児の数、school_age=就学児（18歳以下）の数。子ども分の均等割は18歳以下が全額軽減。"""
+    """under_school=未就学児の数、school_age=就学児（18歳以下）の数。子ども分の均等割は18歳以下が全額軽減。
+    所得による均等割の軽減（7割・5割・2割）は、未就学児の5割軽減の前に適用する。"""
     n = NHI[code]
     base = sum(max(0, salary_income(a) - BASIC) for a in earners(total))
     if code == "14130":                      # 川崎市独自軽減: 16歳未満1人につき33万円を賦課基準額から控除
         base = max(0, base - 330_000 * under_school)
-    head = ADULTS + under_school * 0.5 + school_age
+    keep = 1 - nhi_cut(total, under_school, school_age)
+    head = (ADULTS + under_school * 0.5 + school_age) * keep
     out = 0
-    for key, heads in (("med", head), ("sup", head), ("kid", ADULTS)):
+    for key, heads in (("med", head), ("sup", head), ("kid", ADULTS * keep)):
         rate, per, cap = n[key]
         out += min(cap, fl100(base * rate + per * heads))
     return out
@@ -143,8 +170,15 @@ KAWASAKI_TIERS = [  # (市民税所得割額6%相当の下限, 第2子月額) �
 ]
 
 
+def childcare_base(total: int) -> int:
+    """父母の市民税所得割額（6%相当・税額控除前）の合計。住民税非課税の人は0円。"""
+    ex = exempt_flags(total, kids=CHILDREN)
+    return sum(0 if ex[i] else fl100(max(0, salary_income(a) - BASIC) // 1000 * 1000 * 0.06)
+               for i, a in enumerate(earners(total)))
+
+
 def kawasaki_childcare(total: int) -> int:
-    base = sum(fl100(max(0, salary_income(a) - BASIC) // 1000 * 1000 * 0.06) for a in earners(total))
+    base = childcare_base(total)
     monthly = [m for lo, m in KAWASAKI_TIERS if base >= lo][-1]
     return monthly * 12
 
@@ -163,7 +197,7 @@ def yokohama_monthly(base: int) -> int:
 
 
 def yokohama_childcare(total: int) -> int:
-    base = sum(fl100(max(0, salary_income(a) - BASIC) // 1000 * 1000 * 0.06) for a in earners(total))
+    base = childcare_base(total)
     return yokohama_monthly(base) * 12
 
 
@@ -356,7 +390,6 @@ WARD_MEDICAL = {   # code -> (text, 出典URL)。所得制限は公式ページ�
 }
 
 
-CHILDREN = 2
 URL_018 = "https://www.fukushi.metro.tokyo.lg.jp/kodomo/kosodate/018/index.html"
 URL_BABYFIRST = "https://www.fukushi.metro.tokyo.lg.jp/kodomo/shussan/tokyo_shussankosodateouen"
 PERINATAL_TOKYO = ("東京都出産・子育て応援事業（赤ちゃんファースト）：令和8年度生まれは育児用品等と交換できる10万円相当のギフト、"
@@ -383,11 +416,15 @@ def main():
     for k, v in INCOMES.items():
         sid = f"toddler_{k}"
         for code in ("13112", "14130", "11100", "14100", *WARD_CODES):
-            add(code, sid, "resident_tax", resident_tax(code, v),
-                note=f"{TAX[code]['note']}。所得控除は基礎控除のみ・調整控除あり・森林環境税1,000円は含めない概算。給与所得は令和8年度の算式",
+            ex = exempt_flags(v, kids=CHILDREN)
+            add(code, sid, "resident_tax", resident_tax(code, v, kids=CHILDREN),
+                note=f"{TAX[code]['note']}。所得控除は基礎控除のみ・調整控除あり・森林環境税1,000円は含めない概算。給与所得は令和8年度の算式"
+                     + ("。夫は合計所得が非課税限度（本人・妻・子2人の4人で171万円）以下のため住民税がかからない想定（妻の所得が58万円以下で同一生計配偶者）" if ex[0] else ""),
                 url=TAX[code]["url"])
             add(code, sid, "national_health_insurance", nhi(code, v),
-                note="医療分・支援金分・子ども分の合計（介護分なし）。未就学児の均等割5割軽減、子ども分の18歳未満均等割は全額軽減。所得による均等割軽減は対象外の所得。概算（端数処理は各自治体で異なる）"
+                note="医療分・支援金分・子ども分の合計（介護分なし）。未就学児の均等割5割軽減、子ども分の18歳未満均等割は全額軽減。"
+                     + (f"世帯の総所得金額等が基準以下のため、均等割の{int(nhi_cut(v) * 10)}割軽減を先に適用（子ども分にも適用した想定で、自治体の運用は未照合）。" if nhi_cut(v) else "所得による均等割軽減は対象外の所得。")
+                     + "概算（端数処理は各自治体で異なる）"
                      + ("。川崎市独自の軽減（16歳未満1人につき33万円を賦課基準額から控除）を適用" if code == "14130" else "")
                      + ("。特別区の統一保険料率（区長会で統一）。出典は杉並区の公表ページ、他区の個別ページとの照合は未実施" if code in UNIFIED_WARDS else ""),
                 url=NHI[code]["url"])

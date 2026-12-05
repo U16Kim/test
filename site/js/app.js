@@ -196,7 +196,7 @@ function drawMap(scenario, shown, targetCode) {
   };
   layer = L.geoJSON(data.boundaries, {
     filter: (f) => codes.has(f.properties.code),
-    style: (f) => ({ color: f.properties.code === targetCode ? "#2446d6" : "#12313a", weight: f.properties.code === targetCode ? 3 : 1, fillOpacity: 0.65, fillColor: color(totals.get(f.properties.code)) }),
+    style: (f) => ({ color: f.properties.code === targetCode ? "#b83a72" : "#12313a", weight: f.properties.code === targetCode ? 3 : 1, fillOpacity: 0.65, fillColor: color(totals.get(f.properties.code)) }),
     onEachFeature: (f, l) => { l.bindTooltip(escapeHtml(f.properties.name)); l.on("click", () => { state.target = f.properties.code; refresh(); }); },
   }).addTo(map);
   if (layer.getBounds().isValid()) map.fitBounds(layer.getBounds());

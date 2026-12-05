@@ -3,7 +3,7 @@ import { renderComparison, escapeHtml } from "./render.js";
 import { buildRequestPayload, sendRequest } from "./request.js";
 
 const $ = (id) => document.getElementById(id);
-const state = { personaId: null, inputCode: null, extras: [], neighbors: true };
+const state = { personaId: null, scenarioId: null, inputCode: null, extras: [], neighbors: true };
 let data, config, byCode, map, layer;
 const requested = new Set();
 
@@ -35,6 +35,8 @@ function personas() {
   return [...seen.values()];
 }
 
+const COMING_SOON = ["大学受験生がいる家庭", "高齢者夫妻", "要介護者がいる世帯"];
+
 function renderPersonaButtons() {
   const box = $("persona");
   box.textContent = "";
@@ -43,8 +45,24 @@ function renderPersonaButtons() {
     b.type = "button"; b.setAttribute("role", "radio");
     b.setAttribute("aria-checked", String(s.persona_id === state.personaId));
     b.textContent = s.persona_label;
-    b.addEventListener("click", () => { state.personaId = s.persona_id; renderPersonaButtons(); refresh(); });
+    b.addEventListener("click", () => { state.personaId = s.persona_id; state.scenarioId = null; renderPersonaButtons(); refresh(); });
     box.append(b);
+  }
+  for (const label of COMING_SOON) {
+    const b = document.createElement("button");
+    b.type = "button"; b.disabled = true; b.textContent = `${label}（準備中）`;
+    box.append(b);
+  }
+  const inc = $("income");
+  inc.textContent = "";
+  for (const s of data.compare.scenarios.filter((x) => x.persona_id === state.personaId)) {
+    const b = document.createElement("button");
+    b.type = "button"; b.setAttribute("role", "radio");
+    const on = (state.scenarioId ?? data.compare.scenarios.find((x) => x.persona_id === state.personaId)?.scenario_id) === s.scenario_id;
+    b.setAttribute("aria-checked", String(on));
+    b.textContent = s.label;
+    b.addEventListener("click", () => { state.scenarioId = s.scenario_id; renderPersonaButtons(); refresh(); });
+    inc.append(b);
   }
 }
 
@@ -62,7 +80,9 @@ function compute() {
 
 function refresh() {
   if (!state.inputCode) return;
-  const scenario = data.compare.scenarios.find((s) => s.persona_id === state.personaId);
+  const scenario = state.scenarioId
+    ? data.compare.scenarios.find((s) => s.scenario_id === state.scenarioId)
+    : data.compare.scenarios.find((s) => s.persona_id === state.personaId);
   if (!scenario) return;
   const c = compute();
   $("result").innerHTML = renderComparison({

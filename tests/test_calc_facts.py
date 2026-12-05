@@ -139,7 +139,8 @@ def test_care1_premium_confirmed_and_unconfirmed():
     assert c.care1_premium("14100", 4_000_000) == 79_440 + 100_880  # 横浜 第9段階（160〜210万円）
     assert c.care1_premium("14100", 5_000_000) == 79_440 + 123_130  # 横浜 第11段階（250〜320万円）
     assert c.care1_premium("13101", 4_000_000) == 67_200 + 87_300   # 千代田区
-    assert c.care1_premium("13121", 4_000_000) is None               # 足立区は未確認
+    assert c.care1_premium("13121", 4_000_000) == 81_000 + 105_360   # 足立区 第5段階＋第7段階
+    assert c.care1_premium("99999", 4_000_000) is None               # 表のない自治体は未確認
 
 
 def test_care1_table_is_ordered_and_complete():
@@ -150,7 +151,7 @@ def test_care1_table_is_ordered_and_complete():
         assert wm < wm + hm_mid < wm + hm_high, code
         assert hm_mid < hm_high, code
         assert v[5].startswith("http") and v[6], code
-    assert len(c.CARE1) == 25 and "13121" not in c.CARE1
+    assert len(c.CARE1) == 26
 
 
 def test_generated_senior_facts(tmp_path, monkeypatch):
@@ -165,9 +166,8 @@ def test_generated_senior_facts(tmp_path, monkeypatch):
         assert len([r for r in senior if r["item_id"] == item]) == 26 * 3
     by = {(r["muni_code"], r["scenario_id"], r["item_id"]): r for r in senior}
     assert by[("13112", "senior_mid", "long_term_care_premium_1")]["amount_yen"] == "169560"
-    assert by[("13121", "senior_mid", "long_term_care_premium_1")]["status"] == "unconfirmed"
-    assert by[("13121", "senior_mid", "long_term_care_premium_1")]["amount_yen"] == ""
-    assert len([r for r in senior if r["item_id"] == "long_term_care_premium_1" and r["status"] == "unconfirmed"]) == 3
+    assert by[("13121", "senior_mid", "long_term_care_premium_1")]["amount_yen"] == "186360"
+    assert not [r for r in senior if r["item_id"] == "long_term_care_premium_1" and r["status"] == "unconfirmed"]
     for r in senior:
         if r["status"] == "confirmed":
             assert r["source_url"].startswith("http") and r["fiscal_year"] and r["checked_on"]

@@ -89,3 +89,69 @@ def test_generated_exam_facts(tmp_path, monkeypatch):
     assert len(care) == 26 * 3 and all(r["status"] == "confirmed" and r["source_url"] for r in care)
     cash = {r["muni_code"]: r for r in exam if r["item_id"] == "child_cash_support" and r["scenario_id"] == "exam_mid"}
     assert cash["13112"]["amount_yen"] == "-60000" and cash["14100"]["status"] == "unconfirmed"
+
+
+# ---- 高齢者夫妻（70代前半・年金のみ・国保・第1号介護保険料） ----
+def test_pension_income_65plus_brackets():
+    assert c.pension_income(1_100_000) == 0            # 110万円まで全額控除
+    assert c.pension_income(1_900_000) == 800_000
+    assert c.pension_income(3_300_000) == 2_200_000    # 330万円まで控除は110万円
+    assert c.pension_income(3_900_000) == 2_650_000    # 330万円超は 収入×25%+27.5万円を控除
+    assert c.pension_income(4_100_000) == 2_800_000
+
+
+def test_senior_incomes_split_wife_fixed():
+    assert c.senior_incomes(3_000_000) == (800_000, 0)
+    assert c.senior_incomes(5_000_000) == (2_650_000, 0)
+
+
+def test_resident_tax_senior_setagaya_three_tiers():
+    assert c.resident_tax_senior("13112", 3_000_000) == 0          # 夫の所得80万円 ≦ 非課税限度101万円
+    assert c.resident_tax_senior("13112", 4_000_000) == 95_500     # 課税所得99万円×10%−調整控除7,500+均等割4,000
+    assert c.resident_tax_senior("13112", 5_000_000) == 180_500
+
+
+def test_resident_tax_senior_kawasaki_uses_its_rate_and_per_capita():
+    assert c.resident_tax_senior("14130", 4_000_000) == 96_000     # 10.025%、均等割4,300円
+
+
+def test_nhi_reduction_rate_boundaries():
+    # 判定所得 ≦ 43万円(7割) / 43万円+31万円×2人(5割) / 43万円+57万円×2人(2割)。年金所得者等の数が2以上なら+10万円×(数−1)
+    assert c.nhi_reduction_rate(430_000, 1, 2) == 0.7
+    assert c.nhi_reduction_rate(430_001, 1, 2) == 0.5
+    assert c.nhi_reduction_rate(1_050_000, 1, 2) == 0.5
+    assert c.nhi_reduction_rate(1_050_001, 1, 2) == 0.2
+    assert c.nhi_reduction_rate(1_570_000, 1, 2) == 0.2
+    assert c.nhi_reduction_rate(1_570_001, 1, 2) == 0
+
+
+def test_nhi_senior_setagaya_three_tiers():
+    assert c.nhi_senior("13112", 3_000_000) == 106_000   # 均等割5割軽減
+    assert c.nhi_senior("13112", 4_000_000) == 278_900   # 軽減なし
+    assert c.nhi_senior("13112", 5_000_000) == 368_900
+
+
+def test_care1_premium_confirmed_and_unconfirmed():
+    assert c.care1_premium("13112", 3_000_000) == 36_550 + 48_984   # 妻=第2段階相当、夫=第3段階相当
+    assert c.care1_premium("13112", 4_000_000) == 75_360 + 86_664   # 妻=第5段階、夫=第6段階
+    assert c.care1_premium("13112", 5_000_000) == 75_360 + 86_664
+    assert c.care1_premium("13101", 4_000_000) is None               # 千代田区は未確認
+
+
+def test_generated_senior_facts(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "data").mkdir()
+    c.main()
+    rows = list(csv.DictReader(open("data/facts.csv", encoding="utf-8")))
+    senior = [r for r in rows if r["scenario_id"].startswith("senior_")]
+    keys = [(r["muni_code"], r["scenario_id"], r["item_id"]) for r in senior]
+    assert len(keys) == len(set(keys))
+    for item in ("resident_tax", "national_health_insurance", "long_term_care_premium_1"):
+        assert len([r for r in senior if r["item_id"] == item]) == 26 * 3
+    by = {(r["muni_code"], r["scenario_id"], r["item_id"]): r for r in senior}
+    assert by[("13112", "senior_mid", "long_term_care_premium_1")]["amount_yen"] == "162024"
+    assert by[("13101", "senior_mid", "long_term_care_premium_1")]["status"] == "unconfirmed"
+    assert by[("13101", "senior_mid", "long_term_care_premium_1")]["amount_yen"] == ""
+    for r in senior:
+        if r["status"] == "confirmed":
+            assert r["source_url"].startswith("http") and r["fiscal_year"] and r["checked_on"]

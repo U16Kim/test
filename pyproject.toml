@@ -1,0 +1,10 @@
+[project]
+name = "kmachi"
+version = "0.1.0"
+description = "カンタンまちえらび: 自治体の制度・費用を比べる公開サイトのデータ処理"
+requires-python = ">=3.11"
+dependencies = ["pandas", "geopandas", "shapely", "pytest"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

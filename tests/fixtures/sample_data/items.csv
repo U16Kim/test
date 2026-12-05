@@ -1,0 +1,4 @@
+item_id,label,kind,required,personas
+resident_tax,住民税（ダミー）,amount,true,toddler;exam;senior;care
+childcare_fee,保育料（ダミー）,amount,true,toddler
+medical_aid,医療費助成（ダミー）,flag,false,toddler;care

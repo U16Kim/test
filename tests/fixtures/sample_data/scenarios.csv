@@ -1,0 +1,5 @@
+scenario_id,persona_id,persona_label,label,annual_income_yen,household_note
+toddler_1,toddler,幼児がいる家庭,動作確認用ダミー,6000000,ダミー
+exam_1,exam,大学受験生がいる家庭,動作確認用ダミー,6000000,ダミー
+senior_1,senior,高齢者夫妻,動作確認用ダミー,6000000,ダミー
+care_1,care,要介護者,動作確認用ダミー,6000000,ダミー

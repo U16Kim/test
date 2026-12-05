@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>カンタンまちえらび｜引っ越し先の税・支援をモデル世帯で比べる</title>
+<meta name="description" content="引っ越し先を探す人向けに、自治体ごとの税や支援の差を、モデル世帯の年間負担額で比べます。">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="hero">
+  <p class="kicker">引っ越し先を探す人へ</p>
+  <h1>カンタンまちえらび</h1>
+  <p class="lead">同じ暮らしでも、住む自治体で年間の負担は変わります。モデル世帯で、差を円で見比べます。</p>
+</header>
+
+<main>
+  <section aria-labelledby="h-persona">
+    <h2 id="h-persona">1. どんな世帯？</h2>
+    <div id="persona" class="persona" role="radiogroup" aria-label="世帯のタイプ"></div>
+  </section>
+
+  <section aria-labelledby="h-search">
+    <h2 id="h-search">2. 気になる自治体は？</h2>
+    <form id="search" class="search" autocomplete="off">
+      <label for="q" class="sr">自治体名</label>
+      <input id="q" type="search" list="muni-list" placeholder="例：世田谷区、川崎市" inputmode="text">
+      <button type="submit">比べる</button>
+    </form>
+    <datalist id="muni-list"></datalist>
+    <div id="message" class="message" role="status" aria-live="polite"></div>
+    <div id="choices" class="choices"></div>
+    <label class="check"><input id="neighbors" type="checkbox" checked> 隣り合う自治体もいっしょに表示</label>
+    <form id="add" class="add" autocomplete="off" hidden>
+      <label for="q2" class="sr">比較に追加する自治体</label>
+      <input id="q2" type="search" list="muni-list" placeholder="比較に足す自治体">
+      <button type="submit">足す</button>
+    </form>
+  </section>
+
+  <section aria-labelledby="h-result">
+    <h2 id="h-result">3. 比べた結果</h2>
+    <div id="result"><p class="empty">自治体名を入れると、ここに年間の負担額が並びます。</p></div>
+  </section>
+
+  <section aria-labelledby="h-map">
+    <h2 id="h-map">4. 地図で見る</h2>
+    <div id="map" role="img" aria-label="比較している自治体の地図"></div>
+    <p id="map-fallback" class="message" hidden>地図を読み込めませんでした。表の数字は、そのままご覧いただけます。</p>
+  </section>
+</main>
+
+<footer>
+  <p>モデル世帯の試算です。実際の金額は世帯の状況により異なります。</p>
+  <p>データ確認日：<span id="checked-on"></span></p>
+  <p>数字はすべて自治体の公式資料に基づき、出典と確認日を表に載せています。個人で運営する非公式サイトです。</p>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

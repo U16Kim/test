@@ -44,7 +44,19 @@ TAX = {  # 所得割率, 均等割(市区町村+都道府県)
                   note="市民税8%+県民税2.025%、均等割3,000円+1,300円（水源環境保全の上乗せ分を含む）"),
     "11100": dict(rate=0.10, per_cap=4000, url="https://www.city.saitama.lg.jp/001/153/004/002/001/001/p013654.html",
                   note="市民税8%+県民税2%、均等割3,000円+1,000円"),
+    "14100": dict(rate=0.10025, per_cap=5200,
+                  url="https://www.city.yokohama.lg.jp/kurashi/koseki-zei-hoken/zeikin/y-shizei/kojin-shiminzei-kenminzei/kojin-shiminzei-shosai/kojin.html",
+                  note="市民税8%+県民税2.025%、均等割 市3,900円（横浜みどり税900円を含む）+県1,300円（水源環境保全300円を含む）"),
 }
+WARD_CODES = [f"131{n:02d}" for n in range(1, 24) if n != 12]   # 世田谷区(13112)は先行収集済み
+WARD_NAMES = {"13101": "千代田区", "13102": "中央区", "13103": "港区", "13104": "新宿区", "13105": "文京区",
+              "13106": "台東区", "13107": "墨田区", "13108": "江東区", "13109": "品川区", "13110": "目黒区",
+              "13111": "大田区", "13113": "渋谷区", "13114": "中野区", "13115": "杉並区", "13116": "豊島区",
+              "13117": "北区", "13118": "荒川区", "13119": "板橋区", "13120": "練馬区", "13121": "足立区",
+              "13122": "葛飾区", "13123": "江戸川区"}
+for _c in WARD_CODES:   # 特別区は都税の仕組みが共通（特別区民税6%+都民税4%）
+    TAX[_c] = dict(rate=0.10, per_cap=4000, url="https://www.tax.metro.tokyo.lg.jp/kazei/life/kojin_ju",
+                   note="特別区民税6%+都民税4%、均等割3,000円+1,000円（東京都主税局の個人住民税の解説）")
 ADJ = 2500   # 調整控除（基礎控除の差5万円×5%）。各団体の公式ページで最低額2,500円または5%の算式
 
 
@@ -66,7 +78,17 @@ NHI = {
                   url="https://www.city.kawasaki.jp/350/page/0000187752.html"),
     "11100": dict(med=(0.0764, 43300, 670000), sup=(0.0273, 14900, 260000), kid=(0.0026, 1700, 30000),
                   url="https://www.city.saitama.lg.jp/001/153/002/004/p010020.html"),
+    "14100": dict(med=(0.0833, 40870, 670000), sup=(0.0262, 13380, 260000), kid=(0.0034, 1770, 30000),
+                  url="https://www.city.yokohama.lg.jp/kurashi/koseki-zei-hoken/kokuho/hokenryo/r7hokennryouritu.html"),
 }
+_UNIFIED = dict(med=(0.0751, 47600, 670000), sup=(0.0280, 17600, 260000), kid=(0.0027, 1873, 30000),
+                url="https://www.city.suginami.tokyo.jp/s035/news/24763.html")   # 特別区統一保険料率（杉並区の公表ページ）
+for _c in WARD_CODES:
+    NHI[_c] = dict(_UNIFIED)
+NHI["13114"] = dict(med=(0.0803, 47100, 670000), sup=(0.0294, 17400, 260000), kid=(0.0027, 1873, 30000),
+                    url="http://www.city.tokyo-nakano.lg.jp/kurashi/hoken/hokenryo/keisan.html")
+NHI["13123"] = dict(med=(0.0783, 48900, 670000), sup=(0.0284, 17400, 260000), kid=(0.0027, 1870, 30000),
+                    url="https://www.city.edogawa.tokyo.jp/e053/kurashi/iryohoken/kokuho/hokenryou/keisan/hokenryo_kimarikata.html")
 ADULTS, UNDER_SCHOOL = 2, 2   # 未就学児は医療・支援金分の均等割が5割軽減
 
 
@@ -99,7 +121,80 @@ def kawasaki_childcare(total: int) -> int:
     return monthly * 12
 
 
+YOKOHAMA_TIERS = [  # (市民税所得割額6%相当の下限, 第2子月額) 横浜市規則 別表第2・施設・保育標準時間。C階層(0円)・D1〜D27
+    (0, 2300), (1, 2900), (10_001, 3500), (48_601, 4400), (50_401, 5100), (57_701, 5800), (77_101, 7100),
+    (97_001, 8800), (102_601, 10200), (120_601, 11900), (138_601, 13300), (169_001, 14500), (174_901, 15600),
+    (192_901, 21400), (211_201, 22600), (228_901, 23900), (246_701, 24800), (255_701, 25700), (264_701, 26800),
+    (273_701, 27900), (282_701, 29000), (291_701, 30100), (301_001, 33100), (309_701, 36200), (335_801, 39300),
+    (361_301, 39700), (387_701, 40000), (397_001, 42600),
+]
+
+
+def yokohama_monthly(base: int) -> int:
+    return [m for lo, m in YOKOHAMA_TIERS if base >= lo][-1]
+
+
+def yokohama_childcare(total: int) -> int:
+    base = sum(fl100(max(0, salary_income(a) - BASIC) // 1000 * 1000 * 0.06) for a in earners(total))
+    return yokohama_monthly(base) * 12
+
+
 HOUSEHOLD = "夫婦（30代・共働き・国保加入）と3歳・0歳の子。世帯の給与収入を夫6割・妻4割とし、3歳児・0歳児とも認可保育所（標準時間）を利用"
+
+UNIFIED_WARDS = [c for c in WARD_CODES if c not in ("13114", "13123")]
+
+_FREE = "令和7年9月から東京都の第1子無償化により、認可保育施設の基本保育料が全員無償（0歳児が第2子のモデル世帯は以前から無償）。延長保育料・実費は別"
+WARD_CHILDCARE = {   # code -> (note, 出典URL)
+    "13101": (_FREE, "https://www.city.chiyoda.lg.jp/koho/kosodate/hoiku/hoikuryo.html"),
+    "13102": (_FREE, "https://www.city.chuo.lg.jp/a0021/kosodate/kosodate/hoikuen/hoiku/ninkahoiku/hoikuryosansyutu.html"),
+    "13103": (_FREE, "https://www.city.minato.tokyo.jp/kodomo/kodomo/kodomo/hoikuen/27hoikuryo.html"),
+    "13104": (_FREE, "https://www.city.shinjuku.lg.jp/kodomo/hoiku01_000002.html"),
+    "13105": (_FREE, "https://www.city.bunkyo.lg.jp/b023/p001766.html"),
+    "13106": (_FREE, "https://www.city.taito.lg.jp/kosodatekyouiku/kosodate/mokutei/hoiku_youjikyouiku/hoikutakuji/youji_mushou/ninkamusyouka.html"),
+    "13107": (_FREE, "https://www.city.sumida.lg.jp/kosodate_kyouiku/kosodate_site/azukeru/hoikuen/zaien/zaienchuunotebiki.files/R8zaientebiki.pdf"),
+    "13108": (_FREE, "https://www.city.koto.lg.jp/280308/daiissimusyouka.html"),
+    "13109": (_FREE, "https://www.city.shinagawa.tokyo.jp/PC/kodomo/kodomo-hoyou/kodomo-hoyou-hoikuen/hpg000028019.html"),
+    "13110": (_FREE, "https://www.city.meguro.tokyo.jp/hoiku/kosodatekyouiku/hoikuennado/hoikuryo.html"),
+    "13111": (_FREE, "https://www.city.ota.tokyo.jp/seikatsu/kodomo/hoiku/hoikuryo/ketteihouhou.html"),
+    "13113": (_FREE, "https://www.city.shibuya.tokyo.jp/kodomo/hoiku/hoikuryo/hoikuryo.html"),
+    "13114": (_FREE, "https://www.city.tokyo-nakano.lg.jp/kosodate/kosodatesite_ohirune/mokuteki/hoikuen/hoikuen/hoikuryohojyo/hoikryo.html"),
+    "13115": (_FREE, "https://www.city.suginami.tokyo.jp/s058/1071.html"),
+    "13116": (_FREE, "https://www.city.toshima.lg.jp/260/kosodate/kosodate/hoikuen/nyuen/hoikuryo/004470.html"),
+    "13117": ("北区は0〜2歳児の第2子以降の基本保育料が無償（0歳児が第2子のモデル世帯は0円）。第1子の扱いは区公式ページで要確認。延長保育料・実費は別",
+              "https://www.city.kita.tokyo.jp/k-hoiku/kosodate/hoikuen/hoikuen/moshikomi/hoikuryo/index.html"),
+    "13118": (_FREE, "https://www.city.arakawa.tokyo.jp/a037/kosodate/hoikuen/hoikuryo.html"),
+    "13119": (_FREE, "https://www.city.itabashi.tokyo.jp/kosodate/azukeru/ninka/1004133.html"),
+    "13120": (_FREE, "https://www.city.nerima.tokyo.jp/kosodatekyoiku/kodomo/hoiku/hoikuen/zaien/hoikuryou/hoikuryou.html"),
+    "13121": (_FREE, "https://www.city.adachi.tokyo.jp/kodomo-unei/k-kyoiku/kosodate/hoikuen-hoikuryo.html"),
+    "13122": (_FREE, "https://www.city.katsushika.lg.jp/kosodate/1000056/1002333/1039584.html"),
+    "13123": (_FREE, "https://www.city.edogawa.tokyo.jp/e048/qa/kosodate/kosodate/hoiku/hoikuryo.html"),
+}
+
+_AGE = "0歳から18歳に達した日以降の最初の3月31日まで。保険診療の自己負担分を助成"
+WARD_MEDICAL = {   # code -> (text, 出典URL)。所得制限は公式ページに記載があるものだけ「なし」と書く
+    "13101": (_AGE + "（所得制限の記載なし）", "https://www.city.chiyoda.lg.jp/koho/kosodate/teate/kodomoiryo.html"),
+    "13102": (_AGE + "。所得制限なし。入院時の食事療養標準負担額も助成", "https://www.city.chuo.lg.jp/a0020/kosodate/kosodate/teatejosei/iryouhijosei/akimoto.html"),
+    "13103": (_AGE + "。入院時の食事療養標準負担額も助成（所得制限の記載なし）", "https://www.city.minato.tokyo.jp/kosodatesien/kodomo/kate/kodomoiryo.html"),
+    "13104": ("0歳から18歳年度末までの子どもの医療費（保険診療の自己負担分）を助成。詳細は区公式ページ", "https://www.city.shinjuku.lg.jp/kodomo/file03_04_00003.html"),
+    "13105": (_AGE + "（所得制限の記載なし）", "https://www.city.bunkyo.lg.jp/b022/p001459/index.html"),
+    "13106": (_AGE + "（所得制限の記載なし）", "https://www.city.taito.lg.jp/kosodatekyouiku/kosodate/mokutei/teate_josei/iryohijosei/annai.html"),
+    "13107": (_AGE + "（所得制限の記載なし）", "https://www.city.sumida.lg.jp/kosodate_kyouiku/kosodate_site/teate_jyosei_shien/teate_zyosei/jyosei/nyuuyouji_iryouhi.html"),
+    "13108": (_AGE + "。保護者の所得制限なし", "https://www.city.koto.lg.jp/281011/kodomo/kosodate/teate/5844.html"),
+    "13109": (_AGE + "。入院時の食事代も助成（所得制限の記載なし）", "https://www.city.shinagawa.tokyo.jp/PC/kodomo/kodomo-iryohizyosei/hpg000017744.html"),
+    "13110": (_AGE + "。入院時の食事療養標準負担額も助成（所得制限の記載なし）", "https://www.city.meguro.tokyo.jp/kosodateshien/kosodatekyouiku/kosodate/toha.html"),
+    "13111": (_AGE + "。入院時の食事療養標準負担額も助成（所得制限の記載なし）", "https://www.city.ota.tokyo.jp/seikatsu/kodomo/teate/kodomonyuui.html"),
+    "13113": (_AGE + "。保護者の所得制限なし", "https://www.city.shibuya.tokyo.jp/kodomo/kodomo-teate-josei/iryo-josei/kodomo_ij.html"),
+    "13114": (_AGE + "。所得制限なし", "http://www.city.tokyo-nakano.lg.jp/kosodate/kosodatesite_ohirune/mokuteki/teate/iryohijyosei/kodomoiryojyosei.html"),
+    "13115": (_AGE + "。入院時の食事療養標準負担額は対象外（所得制限の記載なし）", "https://www.city.suginami.tokyo.jp/s053/1043.html"),
+    "13116": (_AGE + "。保護者の所得制限なし", "https://www.city.toshima.lg.jp/261/kosodate/kosodate/teate-jose/015729.html"),
+    "13117": (_AGE + "。保護者の所得制限なし。入院時の食事療養費は対象外", "https://www.city.kita.tokyo.jp/k-mirai/kosodate/teate/kodomo/gaiyo.html"),
+    "13118": (_AGE + "。所得制限なし。入院時の食事療養標準負担額は対象外", "https://www.city.arakawa.tokyo.jp/a035/kosodate/teate/iryohijyosei.html"),
+    "13119": (_AGE + "。入院時の食事療養標準負担額は対象外（所得制限の記載なし）", "https://www.city.itabashi.tokyo.jp/kosodate/teate/iryohi/1053428/1053072.html"),
+    "13120": (_AGE + "。入院時の食事代も助成。保護者の所得制限なし", "https://www.city.nerima.tokyo.jp/kosodatekyoiku/kodomo/teateiryo/josei.html"),
+    "13121": (_AGE + "。保護者の所得制限なし。入院時の食事代は令和7年10月から還付申請で助成", "https://www.city.adachi.tokyo.jp/oyako/k-kyoiku/kosodate/teate-iryohijose.html"),
+    "13122": (_AGE + "。保護者の所得制限なし", "https://www.city.katsushika.lg.jp/faq/1030278/1007663/1008612/1008694.html"),
+    "13123": (_AGE + "。保護者の所得制限なし。入院時の食事代も助成", "https://www.city.edogawa.tokyo.jp/e049/kosodate/kosodate/teateshien/iryoujosei.html"),
+}
 
 
 def main():
@@ -117,13 +212,14 @@ def main():
 
     for k, v in INCOMES.items():
         sid = f"toddler_{k}"
-        for code in ("13112", "14130", "11100"):
+        for code in ("13112", "14130", "11100", "14100", *WARD_CODES):
             add(code, sid, "resident_tax", resident_tax(code, v),
                 note=f"{TAX[code]['note']}。所得控除は基礎控除のみ・調整控除あり・森林環境税1,000円は含めない概算。給与所得は令和8年度の算式",
                 url=TAX[code]["url"])
             add(code, sid, "national_health_insurance", nhi(code, v),
                 note="医療分・支援金分・子ども分の合計（介護分なし）。未就学児の均等割5割軽減、子ども分の18歳未満均等割は全額軽減。所得による均等割軽減は対象外の所得。概算（端数処理は各自治体で異なる）"
-                     + ("。川崎市独自の軽減（16歳未満1人につき33万円を賦課基準額から控除）を適用" if code == "14130" else ""),
+                     + ("。川崎市独自の軽減（16歳未満1人につき33万円を賦課基準額から控除）を適用" if code == "14130" else "")
+                     + ("。特別区の統一保険料率（区長会で統一）。出典は杉並区の公表ページ、他区の個別ページとの照合は未実施" if code in UNIFIED_WARDS else ""),
                 url=NHI[code]["url"])
         add("13112", sid, "childcare_fee", 0,
             note="令和7年9月から、区内在住のすべての子どもの認可保育施設の保育料が無償（教材費・行事費・延長保育料は別）",
@@ -139,6 +235,15 @@ def main():
             url="https://www.city.kawasaki.jp/450/cmsfiles/contents/0000181/181307/kakujuu.pdf")
         add("11100", sid, "child_medical_aid", text="0歳から18歳年度末まで。保険診療分の一部負担金の全額を助成（所得制限の記載なし）",
             url="https://www.city.saitama.lg.jp/kosodate/shiritai/category3/p105031.html")
+
+        add("14100", sid, "childcare_fee", yokohama_childcare(v),
+            note="3歳・0歳とも認可保育所（施設型・標準時間）。0歳児は第2子の月額×12、3歳以上児は無料。階層は父母の市民税所得割額（6%相当）の合計で判定。階層の境目は横浜市規則 別表第2（令和8年度）。所得割額の算定は税額控除前として試算（横浜市の算定細則は規則本文に記載がなく、境目付近の世帯では階層が変わる場合がある）",
+            url="https://cgi.city.yokohama.lg.jp/somu/reiki/reiki_honbun/g202RG00001826.html", fy="2026")
+        add("14100", sid, "child_medical_aid", text="0歳から18歳年度末まで、通院・入院とも全額助成、所得制限なし（令和8年6月から）",
+            url="https://www.city.yokohama.lg.jp/kenko-iryo-fukushi/kenko-iryo/iryohijosei/shoni/child.html")
+        for code in WARD_CODES:
+            add(code, sid, "childcare_fee", 0, note=WARD_CHILDCARE[code][0], url=WARD_CHILDCARE[code][1])
+            add(code, sid, "child_medical_aid", text=WARD_MEDICAL[code][0], url=WARD_MEDICAL[code][1])
 
     with open("data/facts.csv", "w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)

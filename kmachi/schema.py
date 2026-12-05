@@ -51,3 +51,14 @@ def validate_facts(facts: pd.DataFrame, items: pd.DataFrame,
         if not _is_iso_date(row["checked_on"]):
             errors.append(f"{where}: checked_on が ISO 日付でない（{row['checked_on']!r}）")
     return errors
+
+
+def validate_items(items: pd.DataFrame) -> list[str]:
+    """items.csv の kind と required の値を確認する（誤った値が合計0円になるのを防ぐ）。"""
+    errors = []
+    for n, r in enumerate(items.itertuples(index=False), start=2):
+        if r.kind not in ("amount", "flag"):
+            errors.append(f"items {n}行目 item_id={r.item_id} kind は amount か flag（現在: {r.kind!r}）")
+        if r.required not in ("true", "false"):
+            errors.append(f"items {n}行目 item_id={r.item_id} required は true か false（現在: {r.required!r}）")
+    return errors

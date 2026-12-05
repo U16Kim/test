@@ -57,3 +57,13 @@ def test_amount_item_requires_integer_amount_and_flag_item_requires_text():
 def test_checked_on_must_be_iso_date():
     assert len(run(fact(checked_on="2026/12/05"))) == 1
     assert run(fact(checked_on="2026-12-05")) == []
+
+
+def test_validate_items_rejects_bad_required_and_kind():
+    from kmachi.schema import validate_items
+    import pandas as pd
+    ok = pd.DataFrame([{"item_id": "a", "label": "x", "kind": "amount", "required": "true", "personas": "p"}])
+    assert validate_items(ok) == []
+    bad = pd.DataFrame([{"item_id": "a", "label": "x", "kind": "money", "required": "1", "personas": "p"}])
+    errs = validate_items(bad)
+    assert len(errs) == 2 and "required" in "".join(errs) and "kind" in "".join(errs)

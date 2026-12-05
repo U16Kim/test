@@ -28,18 +28,27 @@ def load_boundaries(paths: str | list[str]) -> gpd.GeoDataFrame:
     city = raw["N03_003"].where(raw["N03_003"].isin(DESIGNATED_CITY_NAMES))
     derived = raw.groupby(city)["N03_007"].min().map(lambda c: c[:-1] + "0").to_dict()
     codes = {name: DESIGNATED_CITY_CODES.get(name, derived[name]) for name in derived}
+    wards = raw.groupby(city)["N03_004"].agg(list).to_dict()
     out = gpd.GeoDataFrame({
         "muni_code": [codes[c] if isinstance(c, str) else code
                       for c, code in zip(city, raw["N03_007"])],
         "name": [c if isinstance(c, str) else n for c, n in zip(city, raw["N03_004"])],
-        "pref": raw["N03_001"]}, geometry=raw.geometry, crs=raw.crs)
+        "pref": raw["N03_001"],
+        "wards": [wards[c] if isinstance(c, str) else [] for c in city]},
+        geometry=raw.geometry, crs=raw.crs)
     out = out.dissolve(by="muni_code", aggfunc="first").reset_index()
-    return out.to_crs(PROJECTED_CRS)[["muni_code", "name", "pref", "geometry"]]
+    return out.to_crs(PROJECTED_CRS)[["muni_code", "name", "pref", "wards", "geometry"]]
 
 
 def build_master(gdf: gpd.GeoDataFrame) -> list[dict]:
-    return [{"code": r.muni_code, "name": r.name, "pref": r.pref}
-            for r in gdf.sort_values("muni_code").itertuples(index=False)]
+    """全国の自治体リスト。政令市には、区の名前（wards）も付ける。"""
+    out = []
+    for r in gdf.sort_values("muni_code").itertuples(index=False):
+        item = {"code": r.muni_code, "name": r.name, "pref": r.pref}
+        if r.wards:
+            item["wards"] = list(r.wards)
+        out.append(item)
+    return out
 
 
 def build_adjacency(gdf: gpd.GeoDataFrame, min_shared_m: float = 1.0) -> dict[str, list[dict]]:

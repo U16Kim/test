@@ -35,7 +35,8 @@ def test_wards_of_designated_city_are_dissolved_to_one_city(tmp_path):
     assert list(gdf["muni_code"]) == ["14100"]
     assert list(gdf["name"]) == ["横浜市"]
     assert list(gdf["pref"]) == ["神奈川県"]
-    assert build_master(gdf) == [{"code": "14100", "name": "横浜市", "pref": "神奈川県"}]
+    assert build_master(gdf) == [{"code": "14100", "name": "横浜市", "pref": "神奈川県",
+                                  "wards": ["鶴見区", "神奈川区"]}]
 
 
 def test_adjacency_uses_shared_boundary_length_and_ignores_corner_touch():

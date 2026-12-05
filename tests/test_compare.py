@@ -71,3 +71,10 @@ def test_flag_item_does_not_affect_total_but_is_in_cells():
 def test_items_limited_to_persona():
     sc, _ = toddler_rows()
     assert [i["item_id"] for i in sc["items"]] == ["kokuho", "iryo_josei", "hoiku", "iryo_age"]
+
+
+def test_items_expose_required_flag_so_ui_can_tell_support_from_burden():
+    out = build_compare(FACTS, ITEMS, SCENARIOS, TARGETS, "2026-12-05")
+    toddler = next(s for s in out["scenarios"] if s["scenario_id"] == "s_toddler")
+    req = {i["item_id"]: i["required"] for i in toddler["items"]}
+    assert req == {"kokuho": True, "iryo_josei": True, "hoiku": True, "iryo_age": False}

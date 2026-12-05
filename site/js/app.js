@@ -1,9 +1,11 @@
 import { resolveInput, defaultComparisonSet } from "./select.js";
 import { renderComparison, escapeHtml } from "./render.js";
 import { buildRequestPayload, sendRequest } from "./request.js";
+import { buildRows, drivers, sensitivity, sortRows } from "./analyze.js";
+import { renderHero, renderChart, renderDrivers, renderSensitivity, renderLegend } from "./dashboard.js";
 
 const $ = (id) => document.getElementById(id);
-const state = { personaId: null, scenarioId: null, inputCode: null, extras: [], neighbors: true };
+const state = { personaId: null, scenarioId: null, inputCode: null, extras: [], neighbors: true, baseline: null, target: null, mode: "diff", sort: "cheap", support: true };
 let data, config, byCode, map, layer;
 const requested = new Set();
 
@@ -37,6 +39,15 @@ function personas() {
 
 const COMING_SOON = ["大学受験生がいる家庭", "高齢者夫妻", "要介護者がいる世帯"];
 
+function personaScenarios() {
+  return data.compare.scenarios.filter((x) => x.persona_id === state.personaId);
+}
+
+function currentScenario() {
+  const list = personaScenarios();
+  return list.find((x) => x.scenario_id === state.scenarioId) ?? list[Math.min(1, list.length - 1)];
+}
+
 function renderPersonaButtons() {
   const box = $("persona");
   box.textContent = "";
@@ -53,17 +64,14 @@ function renderPersonaButtons() {
     b.type = "button"; b.disabled = true; b.textContent = `${label}（準備中）`;
     box.append(b);
   }
-  const inc = $("income");
-  inc.textContent = "";
-  for (const s of data.compare.scenarios.filter((x) => x.persona_id === state.personaId)) {
-    const b = document.createElement("button");
-    b.type = "button"; b.setAttribute("role", "radio");
-    const on = (state.scenarioId ?? data.compare.scenarios.find((x) => x.persona_id === state.personaId)?.scenario_id) === s.scenario_id;
-    b.setAttribute("aria-checked", String(on));
-    b.textContent = s.label;
-    b.addEventListener("click", () => { state.scenarioId = s.scenario_id; renderPersonaButtons(); refresh(); });
-    inc.append(b);
-  }
+  const list = personaScenarios();
+  const cur = currentScenario();
+  const range = $("income-range");
+  range.max = String(Math.max(0, list.length - 1));
+  range.value = String(Math.max(0, list.indexOf(cur)));
+  $("income-out").textContent = cur ? cur.label.replace("世帯年収", "") : "";
+  range.setAttribute("aria-valuetext", cur ? cur.label : "");
+  $("income-ticks").innerHTML = list.map((x) => `<span>${escapeHtml(x.label.replace("世帯年収", ""))}</span>`).join("");
 }
 
 function compute() {
@@ -80,22 +88,62 @@ function compute() {
 
 function refresh() {
   if (!state.inputCode) return;
-  const scenario = state.scenarioId
-    ? data.compare.scenarios.find((s) => s.scenario_id === state.scenarioId)
-    : data.compare.scenarios.find((s) => s.persona_id === state.personaId);
+  const scenario = currentScenario();
   if (!scenario) return;
   const c = compute();
+  const codes = c.shown.map((m) => m.code);
+  const baseCode = codes.includes(state.baseline) ? state.baseline : c.baselineCode;
+  const rows = sortRows(buildRows(scenario, codes, baseCode, { support: state.support }), state.sort);
+  const base = rows.find((r) => r.code === baseCode) ?? { code: baseCode, name: "", total: null, diff: null, parts: [] };
+  let target = rows.find((r) => r.code === state.target && r.code !== baseCode);
+  if (!target) {
+    const cands = rows.filter((r) => r.code !== baseCode && r.diff != null);
+    target = cands.sort((a, b) => a.diff - b.diff)[0] ?? rows.find((r) => r.code !== baseCode) ?? base;
+  }
+  const hero = $("hero");
+  hero.innerHTML = renderHero({ base, target, scenario });
+  countUp(hero.querySelector(".hero-num"));
+  $("panel").hidden = false;
+  $("chart").innerHTML = renderChart(rows, { baseCode, targetCode: target.code, mode: state.mode });
+  $("legend").innerHTML = state.mode === "stack" ? renderLegend(base.parts) : "";
+  $("chart-hint").textContent = state.mode === "stack"
+    ? "棒の長さが年間の合計。色は項目の内訳。自治体をタップすると比べる相手が変わります。"
+    : "中央の線が基準。左が安く、右が高い。自治体をタップすると比べる相手が変わります。";
+  const mk = $("make-base");
+  mk.hidden = target.code === baseCode;
+  mk.textContent = `${target.name}を基準にして比べ直す`;
+  mk.dataset.code = target.code;
+  $("why").hidden = target.code === baseCode;
+  if (target.code !== baseCode) {
+    $("drivers").innerHTML = renderDrivers(drivers(target, base));
+    $("sens").innerHTML = renderSensitivity(sensitivity(personaScenarios(), baseCode, target.code), scenario.label);
+  }
   $("result").innerHTML = renderComparison({
-    scenario, baselineCode: c.baselineCode, shown: c.shown, unsupported: c.unsupported, note: c.note,
+    scenario, baselineCode: baseCode, shown: c.shown, unsupported: c.unsupported, note: c.note,
     generatedOn: data.compare.generated_on, officialUrls: data.officialUrls,
   });
+  $("detail").hidden = false;
   $("add").hidden = false;
-  drawMap(scenario, c.shown);
+  state.baseline = baseCode; state.target = target.code;
+  drawMap(scenario, c.shown, target.code);
+}
+
+function countUp(el) {
+  if (!el) return;
+  const end = Number(el.dataset.value), n = el.querySelector(".n");
+  if (!n || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const final = n.textContent, t0 = performance.now();
+  const step = (t) => {
+    const k = Math.min(1, (t - t0) / 600), e = 1 - Math.pow(1 - k, 3);
+    if (k < 1) { n.textContent = `${end < 0 ? "−" : "+"}${(Math.abs(end) * e / 10000).toFixed(1)}万`; requestAnimationFrame(step); }
+    else n.textContent = final;
+  };
+  requestAnimationFrame(step);
 }
 
 function choose(muni, viaWard) {
   $("choices").textContent = "";
-  state.inputCode = muni.code; state.extras = [];
+  state.inputCode = muni.code; state.extras = []; state.baseline = null; state.target = null;
   if (!muni.collected) {
     setMessage(`「${muni.name}」はまだ比較できません（未対応）。ご要望として名前だけ記録します。`, data.officialUrls[muni.code]);
     if (!requested.has(muni.code)) {
@@ -133,7 +181,7 @@ function onAdd(e) {
   refresh();
 }
 
-function drawMap(scenario, shown) {
+function drawMap(scenario, shown, targetCode) {
   if (!window.L) { $("map").hidden = true; $("map-fallback").hidden = false; return; }
   if (!map) { map = L.map("map", { zoomControl: true }); }
   if (layer) layer.remove();
@@ -148,8 +196,8 @@ function drawMap(scenario, shown) {
   };
   layer = L.geoJSON(data.boundaries, {
     filter: (f) => codes.has(f.properties.code),
-    style: (f) => ({ color: "#12313a", weight: 1, fillOpacity: 0.65, fillColor: color(totals.get(f.properties.code)) }),
-    onEachFeature: (f, l) => l.bindTooltip(escapeHtml(f.properties.name)),
+    style: (f) => ({ color: f.properties.code === targetCode ? "#2446d6" : "#12313a", weight: f.properties.code === targetCode ? 3 : 1, fillOpacity: 0.65, fillColor: color(totals.get(f.properties.code)) }),
+    onEachFeature: (f, l) => { l.bindTooltip(escapeHtml(f.properties.name)); l.on("click", () => { state.target = f.properties.code; refresh(); }); },
   }).addTo(map);
   if (layer.getBounds().isValid()) map.fitBounds(layer.getBounds());
   if (!map._tiles) {
@@ -169,6 +217,25 @@ async function main() {
   }
   $("search").addEventListener("submit", onSearch);
   $("add").addEventListener("submit", onAdd);
+  $("income-range").addEventListener("input", (e) => {
+    state.scenarioId = personaScenarios()[Number(e.target.value)]?.scenario_id ?? null; renderPersonaButtons(); refresh();
+  });
+  $("chart").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-code]");
+    if (b) { state.target = b.dataset.code; refresh(); }
+  });
+  for (const b of document.querySelectorAll("[data-mode]")) b.addEventListener("click", () => {
+    state.mode = b.dataset.mode;
+    for (const x of document.querySelectorAll("[data-mode]")) x.setAttribute("aria-pressed", String(x === b));
+    refresh();
+  });
+  for (const b of document.querySelectorAll("[data-sort]")) b.addEventListener("click", () => {
+    state.sort = b.dataset.sort;
+    for (const x of document.querySelectorAll("[data-sort]")) x.setAttribute("aria-pressed", String(x === b));
+    refresh();
+  });
+  $("make-base").addEventListener("click", (e) => { state.baseline = e.currentTarget.dataset.code; state.target = null; refresh(); });
+  $("support").addEventListener("change", (e) => { state.support = e.target.checked; refresh(); });
   $("neighbors").addEventListener("change", (e) => { state.neighbors = e.target.checked; refresh(); });
 }
 main();

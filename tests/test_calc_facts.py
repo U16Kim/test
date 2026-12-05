@@ -133,9 +133,24 @@ def test_nhi_senior_setagaya_three_tiers():
 
 def test_care1_premium_confirmed_and_unconfirmed():
     assert c.care1_premium("13112", 3_000_000) == 36_550 + 48_984   # 妻=第2段階相当、夫=第3段階相当
-    assert c.care1_premium("13112", 4_000_000) == 75_360 + 86_664   # 妻=第5段階、夫=第6段階
-    assert c.care1_premium("13112", 5_000_000) == 75_360 + 86_664
-    assert c.care1_premium("13101", 4_000_000) is None               # 千代田区は未確認
+    # 夫は第6段階以上で年金所得を含む合計所得（180万円・265万円）で判定する → 世田谷は第7・第8段階
+    assert c.care1_premium("13112", 4_000_000) == 75_360 + 94_200
+    assert c.care1_premium("13112", 5_000_000) == 75_360 + 105_504
+    assert c.care1_premium("14100", 4_000_000) == 79_440 + 100_880  # 横浜 第9段階（160〜210万円）
+    assert c.care1_premium("14100", 5_000_000) == 79_440 + 123_130  # 横浜 第11段階（250〜320万円）
+    assert c.care1_premium("13101", 4_000_000) == 67_200 + 87_300   # 千代田区
+    assert c.care1_premium("13121", 4_000_000) is None               # 足立区は未確認
+
+
+def test_care1_table_is_ordered_and_complete():
+    # 段階が上がるほど保険料は高い（取り違えの検出）
+    for code, v in c.CARE1.items():
+        wl, hl, wm, hm_mid, hm_high = v[:5]
+        assert wl < hl, code
+        assert wm < wm + hm_mid < wm + hm_high, code
+        assert hm_mid < hm_high, code
+        assert v[5].startswith("http") and v[6], code
+    assert len(c.CARE1) == 25 and "13121" not in c.CARE1
 
 
 def test_generated_senior_facts(tmp_path, monkeypatch):
@@ -149,9 +164,10 @@ def test_generated_senior_facts(tmp_path, monkeypatch):
     for item in ("resident_tax", "national_health_insurance", "long_term_care_premium_1"):
         assert len([r for r in senior if r["item_id"] == item]) == 26 * 3
     by = {(r["muni_code"], r["scenario_id"], r["item_id"]): r for r in senior}
-    assert by[("13112", "senior_mid", "long_term_care_premium_1")]["amount_yen"] == "162024"
-    assert by[("13101", "senior_mid", "long_term_care_premium_1")]["status"] == "unconfirmed"
-    assert by[("13101", "senior_mid", "long_term_care_premium_1")]["amount_yen"] == ""
+    assert by[("13112", "senior_mid", "long_term_care_premium_1")]["amount_yen"] == "169560"
+    assert by[("13121", "senior_mid", "long_term_care_premium_1")]["status"] == "unconfirmed"
+    assert by[("13121", "senior_mid", "long_term_care_premium_1")]["amount_yen"] == ""
+    assert len([r for r in senior if r["item_id"] == "long_term_care_premium_1" and r["status"] == "unconfirmed"]) == 3
     for r in senior:
         if r["status"] == "confirmed":
             assert r["source_url"].startswith("http") and r["fiscal_year"] and r["checked_on"]

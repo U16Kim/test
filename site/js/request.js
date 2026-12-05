@@ -4,8 +4,16 @@ export function buildRequestPayload(muni, today) {
   return { muni_code: muni.code, name: muni.name, day: today };
 }
 
-export function sendRequest(payload, endpoint, sender = (...a) => navigator.sendBeacon(...a)) {
+// fields があれば Google フォーム形式（entry.* へ対応づけ）で送る。なければ JSON 文字列。
+export function sendRequest(payload, endpoint, sender = (...a) => navigator.sendBeacon(...a), fields = null) {
   if (!endpoint) return false;
-  sender(endpoint, JSON.stringify(payload));
+  let body;
+  if (fields) {
+    body = new URLSearchParams();
+    for (const [k, v] of Object.entries(payload)) if (fields[k]) body.set(fields[k], v);
+  } else {
+    body = JSON.stringify(payload);
+  }
+  sender(endpoint, body);
   return true;
 }

@@ -20,3 +20,14 @@ test("endpoint があれば sender が1回呼ばれ true", () => {
   assert.equal(calls.length, 1);
   assert.equal(calls[0][0], "https://x.example/log");
 });
+
+test("fields を渡すと、項目名を entry.* に置き換えた form 形式で送る", () => {
+  const calls = [];
+  const fields = { muni_code: "entry.111", name: "entry.222", day: "entry.333" };
+  const payload = { muni_code: "13112", name: "世田谷区", day: "2026-12-05" };
+  sendRequest(payload, "https://x.example/formResponse", (url, body) => { calls.push(body); return true; }, fields);
+  const p = new URLSearchParams(calls[0].toString());
+  assert.equal(p.get("entry.111"), "13112");
+  assert.equal(p.get("entry.222"), "世田谷区");
+  assert.equal(p.get("entry.333"), "2026-12-05");
+});

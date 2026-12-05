@@ -80,7 +80,7 @@ function choose(muni, viaWard) {
     setMessage(`「${muni.name}」はまだ比較できません（未対応）。ご要望として名前だけ記録します。`, data.officialUrls[muni.code]);
     if (!requested.has(muni.code)) {
       requested.add(muni.code);
-      sendRequest(buildRequestPayload(muni, new Date().toISOString().slice(0, 10)), config.requestEndpoint ?? "");
+      sendRequest(buildRequestPayload(muni, new Date().toISOString().slice(0, 10)), config.requestEndpoint ?? "", undefined, config.requestFields ?? null);
     }
   } else {
     setMessage(viaWard ? `政令指定都市は、市全体で比べています（${muni.name}）。` : "");

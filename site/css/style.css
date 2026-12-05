@@ -1,7 +1,7 @@
-:root{--bg:#fbf1f1;--fg:#3a2433;--muted:#7a6270;--card:#fffafa;--line:#ecd2d6;--brand:#b83a72;--brand-fg:#fff;--less:#2f7d5f;--more:#c4452f;--warn:#8f4a00;--track:#f3dfe2;--ring:#b83a72;
- --c1:#b83a72;--c2:#d98a2b;--c3:#3c9a8a;--c4:#7a5bb5}
-@media(prefers-color-scheme:dark){:root{--bg:#26181f;--fg:#fbeaf0;--muted:#cfaebb;--card:#33212b;--line:#5a3a49;--brand:#f29bbd;--brand-fg:#26181f;--less:#6fd6ae;--more:#ff907c;--warn:#f0b36a;--track:#4a2f3b;--ring:#f29bbd;
- --c1:#f29bbd;--c2:#ffcf7a;--c3:#6fd6c3;--c4:#c3a6f2}}
+:root{--bg:#fff4ee;--fg:#1f2a44;--muted:#5f6680;--card:#fffaf7;--line:#f0cfc2;--brand:#1f2a44;--brand-fg:#fff;--less:#2f7a6a;--more:#c4452f;--warn:#8f4a00;--track:#f6e0d6;--ring:#1f2a44;
+ --c1:#1f2a44;--c2:#e08a6b;--c3:#4a8a7c;--c4:#7a5bb5}
+@media(prefers-color-scheme:dark){:root{--bg:#141a2c;--fg:#fdeee6;--muted:#b9bfd3;--card:#1e2640;--line:#35405f;--brand:#f2a38f;--brand-fg:#141a2c;--less:#6fd6ae;--more:#ff907c;--warn:#f0b36a;--track:#2a3352;--ring:#f2a38f;
+ --c1:#f2a38f;--c2:#ffcf7a;--c3:#6fd6c3;--c4:#c3a6f2}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.7 "Zen Kaku Gothic New",system-ui,"Hiragino Sans","Noto Sans JP",sans-serif}
 :focus-visible{outline:3px solid var(--ring);outline-offset:2px}
@@ -82,8 +82,8 @@ footer{max-width:760px;margin:0 auto;padding:12px 16px 40px;font-size:.78rem;col
 .checks{display:flex;gap:12px;flex-wrap:wrap}.gap{display:block;color:var(--warn);font-size:.68rem;font-weight:700;line-height:1.2}
 
 /* ===== 調べ物ノート（手作り感）。数字とグラフは読みやすさを優先し、ゆらぎは枠・見出し・印だけに使う ===== */
-:root{--bg:#fbf1f1;--fg:#3a2433;--muted:#7a6270;--card:#fffafa;--line:#ecd2d6;--brand:#b83a72;--brand-fg:#fff;--less:#2f7d5f;--more:#c4452f;--warn:#8f4a00;--track:#f3dfe2;--ring:#b83a72;--hl:#ffd3e2;--hand:"Yomogi","Zen Kurenaido",cursive}
-@media(prefers-color-scheme:dark){:root{--bg:#26181f;--fg:#fbeaf0;--muted:#cfaebb;--card:#33212b;--line:#5a3a49;--brand:#f29bbd;--brand-fg:#26181f;--less:#6fd6ae;--more:#ff907c;--warn:#f0b36a;--track:#4a2f3b;--ring:#f29bbd;--hl:#7a3552}}
+:root{--bg:#fff4ee;--fg:#1f2a44;--muted:#5f6680;--card:#fffaf7;--line:#f0cfc2;--brand:#1f2a44;--brand-fg:#fff;--less:#2f7a6a;--more:#c4452f;--warn:#8f4a00;--track:#f6e0d6;--ring:#1f2a44;--hl:#ffd9cc;--hand:"Yomogi","Zen Kurenaido",cursive}
+@media(prefers-color-scheme:dark){:root{--bg:#141a2c;--fg:#fdeee6;--muted:#b9bfd3;--card:#1e2640;--line:#35405f;--brand:#f2a38f;--brand-fg:#141a2c;--less:#6fd6ae;--more:#ff907c;--warn:#f0b36a;--track:#2a3352;--ring:#f2a38f;--hl:#6b4338}}
 body{background-color:var(--bg);background-image:linear-gradient(color-mix(in srgb,var(--fg) 7%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--fg) 7%,transparent) 1px,transparent 1px);background-size:24px 24px}
 .logo{font-family:var(--hand);font-weight:400;font-size:1.5rem;transform:rotate(-1.5deg);display:inline-block}
 .logo i{background:linear-gradient(transparent 55%,var(--hl) 55% 92%,transparent 92%);padding:0 2px;color:var(--fg)}

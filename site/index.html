@@ -56,7 +56,10 @@
         <button type="button" data-sort="cheap" aria-pressed="true">安い順</button>
         <button type="button" data-sort="dear" aria-pressed="false">高い順</button>
       </div>
-      <label class="check"><input id="neighbors" type="checkbox" checked> 隣の自治体も入れる</label>
+      <div class="checks">
+        <label class="check"><input id="support" type="checkbox" checked> 助成・給付を引く</label>
+        <label class="check"><input id="neighbors" type="checkbox" checked> 隣の自治体も入れる</label>
+      </div>
     </div>
     <div id="chart"></div>
     <div id="legend"></div>
@@ -90,7 +93,8 @@
 
 <footer>
   <p>モデル世帯の試算です。実際の金額は世帯の状況により異なります。</p>
-    <p>数字はすべて自治体の公式資料に基づき、出典と確認日を表に載せています。個人で運営する非公式サイトです。</p>
+    <p>国の制度（児童手当・出産育児一時金など全国共通のもの）は、差が出ないため比べていません。</p>
+  <p>数字はすべて自治体の公式資料に基づき、出典と確認日を表に載せています。個人で運営する非公式サイトです。</p>
 </footer>
 
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>

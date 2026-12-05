@@ -197,6 +197,13 @@ WARD_MEDICAL = {   # code -> (text, 出典URL)。所得制限は公式ページ�
 }
 
 
+CHILDREN = 2
+URL_018 = "https://www.fukushi.metro.tokyo.lg.jp/kodomo/kosodate/018/index.html"
+URL_BABYFIRST = "https://www.fukushi.metro.tokyo.lg.jp/kodomo/shussan/tokyo_shussankosodateouen"
+PERINATAL_TOKYO = ("東京都出産・子育て応援事業（赤ちゃんファースト）：令和8年度生まれは育児用品等と交換できる10万円相当のギフト、"
+                   "令和8年1月以降の出生はさらに3万円相当（赤ちゃんファースト＋）。区独自の出産祝い等は未調査")
+
+
 def main():
     scen = [(f"toddler_{k}", "toddler", "幼児がいる家庭", f"世帯年収{v // 10000}万円", v, HOUSEHOLD)
             for k, v in INCOMES.items()]
@@ -244,6 +251,17 @@ def main():
         for code in WARD_CODES:
             add(code, sid, "childcare_fee", 0, note=WARD_CHILDCARE[code][0], url=WARD_CHILDCARE[code][1])
             add(code, sid, "child_medical_aid", text=WARD_MEDICAL[code][0], url=WARD_MEDICAL[code][1])
+
+        for code in ("13112", *WARD_CODES):
+            add(code, sid, "child_cash_support", -60000 * CHILDREN,
+                note=f"都内在住の0〜18歳に月額5,000円（年6万円）、所得制限なし。モデル世帯は子{CHILDREN}人（3歳・0歳）で年間満額として計算。令和8年度の子育て応援+（0〜14歳に11,000円を1回）は一時給付のため含めない",
+                url=URL_018)
+            add(code, sid, "perinatal_gift", text=PERINATAL_TOKYO, url=URL_BABYFIRST)
+        for code in ("14130", "11100", "14100"):
+            add(code, sid, "child_cash_support", status="unconfirmed",
+                note="東京都の018サポートに相当する継続的な定額給付は、公式資料で確認できていない（国の児童手当は全国共通のため比べていない）")
+            add(code, sid, "perinatal_gift", status="unconfirmed",
+                note="国の妊婦のための支援給付（全国共通）以外の市独自の出産時給付は、確認できていない")
 
     with open("data/facts.csv", "w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)

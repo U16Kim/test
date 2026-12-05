@@ -79,3 +79,4 @@ button{font-family:inherit}
 footer{max-width:760px;margin:0 auto;padding:12px 16px 40px;font-size:.78rem;color:var(--muted);text-align:center}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @media(min-width:600px){.hero-num{font-size:4.6rem}}
+.checks{display:flex;gap:12px;flex-wrap:wrap}.gap{display:block;color:var(--warn);font-size:.68rem;font-weight:700;line-height:1.2}

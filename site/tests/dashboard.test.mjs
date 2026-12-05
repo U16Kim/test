@@ -43,3 +43,8 @@ test("renderSensitivity: 2点未満なら図を出さず説明文", () => {
   assert.match(renderSensitivity([{ label: "a", delta: null }, { label: "b", delta: -1 }], "a"), /出せません/);
   assert.match(renderSensitivity([{ label: "a", delta: -1 }, { label: "b", delta: -5 }], "a"), /<svg/);
 });
+
+test("renderChart: 助成が一部未確認の自治体には注記を出す", () => {
+  const rows = [base, { code: "B", name: "乙市", total: 1, diff: -5, parts: [], supportGap: true }];
+  assert.match(renderChart(rows, { baseCode: "A", targetCode: "B", mode: "diff" }), /助成未確認/);
+});

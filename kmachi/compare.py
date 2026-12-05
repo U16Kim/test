@@ -44,7 +44,8 @@ def build_compare(facts: pd.DataFrame, items: pd.DataFrame, scenarios: pd.DataFr
             rows.append({"muni_code": t.muni_code, "name": t.name, "total_yen": total, "cells": cells})
         out.append({"scenario_id": sc.scenario_id, "persona_id": sc.persona_id,
                     "persona_label": sc.persona_label, "label": sc.label,
-                    "items": [{"item_id": i.item_id, "label": i.label, "kind": i.kind}
+                    "items": [{"item_id": i.item_id, "label": i.label, "kind": i.kind,
+                               "required": i.required == "true"}
                               for i in its.itertuples(index=False)],
                     "rows": rows})
     return {"generated_on": generated_on, "scenarios": out}

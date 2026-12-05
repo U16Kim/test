@@ -52,3 +52,30 @@ test("sortRows: 安い順・高い順とも未確認は末尾", () => {
   assert.deepEqual(sortRows(rows, "cheap").map((r) => r.code), ["B", "A", "C"]);
   assert.deepEqual(sortRows(rows, "dear").map((r) => r.code), ["A", "B", "C"]);
 });
+
+const itemsS = [
+  { item_id: "resident_tax", label: "住民税", kind: "amount", required: true },
+  { item_id: "cash", label: "018サポート（月5,000円）", kind: "amount", required: false },
+];
+const mkS = (code, rt, cash, total) => ({ muni_code: code, name: code, total_yen: total,
+  cells: { resident_tax: cell(rt), cash: cash == null ? unk : cell(cash) } });
+const scS = { scenario_id: "s", label: "700万円", items: itemsS, rows: [mkS("T", 100, -30, 100), mkS("K", 100, null, 100)] };
+
+test("buildRows: 助成を含めると合計から差し引く。未確認の助成は gap として印を付ける", () => {
+  const r = buildRows(scS, ["T", "K"], "K", { support: true });
+  assert.equal(r[0].total, 70);
+  assert.equal(r[0].supportGap, false);
+  assert.equal(r[1].total, 100);
+  assert.equal(r[1].supportGap, true);
+  assert.equal(r[0].diff, -30);
+});
+
+test("buildRows: 助成を含めない既定では合計は負担のみ", () => {
+  const r = buildRows(scS, ["T", "K"], "K");
+  assert.equal(r[0].total, 100);
+  assert.equal(r[0].diff, 0);
+});
+
+test("buildRows: 内訳の見出しは括弧の補足を除く", () => {
+  assert.equal(buildRows(scS, ["T"], "T", { support: true })[0].parts[1].label, "018サポート");
+});

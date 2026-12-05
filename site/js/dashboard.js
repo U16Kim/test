@@ -28,7 +28,7 @@ export function renderChart(rows, { baseCode, targetCode, mode }) {
   const body = rows.map((r) => {
     const isBase = r.code === baseCode;
     const cls = ["row", isBase ? "is-base" : "", r.code === targetCode ? "is-target" : ""].join(" ");
-    const sub = isBase ? "<small>基準</small>" : "";
+    const sub = isBase ? `<small>基準${r.supportGap ? "・助成未確認" : ""}</small>` : "";
     let track, val;
     if (mode === "stack") {
       const segs = r.parts.filter((p) => p.yen != null && p.yen > 0).map((p, i) =>
@@ -41,7 +41,7 @@ export function renderChart(rows, { baseCode, targetCode, mode }) {
       track = `<div class="track diverge">${side ? `<span class="bar" ${side}></span>` : ""}</div>`;
       if (isBase) val = `<span class="val">${man(r.total ?? 0)}</span>`;
       else if (r.diff == null) val = `<span class="val unconf">未確認あり</span>`;
-      else val = `<span class="val ${r.diff < 0 ? "less" : r.diff > 0 ? "more" : ""}">${signedMan(r.diff)}</span>`;
+      else val = `<span class="val ${r.diff < 0 ? "less" : r.diff > 0 ? "more" : ""}">${signedMan(r.diff)}${r.supportGap ? '<small class="gap">助成未確認</small>' : ""}</span>`;
     }
     return `<li><button type="button" class="${cls}" data-code="${escapeHtml(r.code)}" aria-pressed="${r.code === targetCode}">
 <span class="nm">${escapeHtml(r.name)}${sub}</span>${track}${val}</button></li>`;

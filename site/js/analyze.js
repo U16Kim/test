@@ -3,19 +3,28 @@
 
 const amountItems = (scenario) => scenario.items.filter((i) => i.kind === "amount");
 
-export function buildRows(scenario, codes, baselineCode) {
+export function buildRows(scenario, codes, baselineCode, { support = false } = {}) {
   const byCode = new Map(scenario.rows.map((r) => [r.muni_code, r]));
-  const base = byCode.get(baselineCode);
-  return codes.map((code) => {
+  const isSupport = (it) => it.required === false;
+  const items = amountItems(scenario).filter((it) => support || !isSupport(it));
+  const cellYen = (r, id) => {
+    const c = r?.cells?.[id];
+    return c && c.status === "confirmed" ? c.amount_yen : null;
+  };
+  const rows = codes.map((code) => {
     const r = byCode.get(code);
-    const total = r?.total_yen ?? null;
-    const parts = amountItems(scenario).map((it) => {
-      const c = r?.cells?.[it.item_id];
-      return { id: it.item_id, label: it.label.replace(/（.*?）/g, ""), yen: c && c.status === "confirmed" ? c.amount_yen : null };
-    });
-    const diff = total == null || base?.total_yen == null ? null : total - base.total_yen;
-    return { code, name: r?.name ?? code, total, diff, parts };
+    const parts = items.map((it) => ({ id: it.item_id, label: it.label.replace(/（.*?）/g, ""), yen: cellYen(r, it.item_id) }));
+    const burden = r?.total_yen ?? null;
+    const sup = items.filter(isSupport);
+    const supportGap = sup.some((it) => cellYen(r, it.item_id) == null);
+    const aid = sup.reduce((sum, it) => sum + (cellYen(r, it.item_id) ?? 0), 0);
+    const total = burden == null ? null : burden + aid;
+    return { code, name: r?.name ?? code, total, diff: null, parts, supportGap };
   });
+  const base = rows.find((r) => r.code === baselineCode);
+  const bt = base ? base.total : (byCode.get(baselineCode)?.total_yen ?? null);
+  for (const r of rows) r.diff = r.total == null || bt == null ? null : r.total - bt;
+  return rows;
 }
 
 export function drivers(row, baseRow) {

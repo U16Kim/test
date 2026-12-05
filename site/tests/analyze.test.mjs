@@ -79,3 +79,9 @@ test("buildRows: 助成を含めない既定では合計は負担のみ", () => 
 test("buildRows: 内訳の見出しは括弧の補足を除く", () => {
   assert.equal(buildRows(scS, ["T"], "T", { support: true })[0].parts[1].label, "018サポート");
 });
+
+test("sensitivity: 助成を含める指定なら、助成を引いた差額を返す", () => {
+  const out = sensitivity([scS], "K", "T", { support: true });
+  assert.equal(out[0].delta, -30);
+  assert.equal(sensitivity([scS], "K", "T")[0].delta, 0);
+});

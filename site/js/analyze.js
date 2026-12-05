@@ -36,11 +36,10 @@ export function drivers(row, baseRow) {
   return out.sort((a, b) => key(b) - key(a));
 }
 
-export function sensitivity(scenarios, codeA, codeB) {
+export function sensitivity(scenarios, codeA, codeB, { support = false } = {}) {
   return scenarios.map((sc) => {
-    const get = (c) => sc.rows.find((r) => r.muni_code === c)?.total_yen ?? null;
-    const a = get(codeA), b = get(codeB);
-    return { label: sc.label, delta: a == null || b == null ? null : b - a };
+    const rows = buildRows(sc, [codeA, codeB], codeA, { support });
+    return { label: sc.label, delta: rows[1].diff };
   });
 }
 

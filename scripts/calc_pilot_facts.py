@@ -227,38 +227,71 @@ def nhi_senior(code: str, total: int) -> int:
     return out
 
 
-# 第1号介護保険料（令和6〜8年度・年額）。(妻・低, 夫・低, 妻・中高, 夫・中高, 出典, 年度, 補足)
-#  低 = 世帯全員非課税（妻は年金等が82.65万円超120万円以下、夫は120万円超）
-#  中高 = 妻は本人非課税で世帯に課税者あり（82.65万円超）、夫は本人課税で合計所得（年金所得を除く）が低い段階
+# 第1号介護保険料（令和6〜8年度・年額）。
+# (妻・低, 夫・低, 妻・中高, 夫・中, 夫・高, 出典, 年度, 補足)
+#  低   = 世帯全員非課税（妻は年金等が82.65万円超120万円以下 → 第2段階相当、夫は120万円超 → 第3段階相当）
+#  中高 = 妻は本人非課税で世帯に課税者あり（第5段階相当）
+#  夫・中 = 夫の合計所得180万円、夫・高 = 同265万円。第6段階以上は年金所得を含む合計所得金額で判定するため、
+#          各区の段階表で180万円・265万円が入る段階の金額を使う（区ごとに区分が違う）
 CARE1 = {
-    "13112": (36550, 48984, 75360, 86664, "https://www.city.setagaya.lg.jp/02061/2285.html", "2026", ""),
-    "13102": (33960, 49080, 75600, 87000, "https://www.city.chuo.lg.jp/documents/3517/2026hokenryou.pdf", "2026", ""),
-    "13103": (34560, 46080, 76800, 80640, "https://www.city.minato.tokyo.jp/kaigohoken/kenko/fukushi/kaigo/hokenryo.html", "2026",
-              "妻の第5段階は基準額（月額6,400円×12）から算出（表に第5段階の行がなかった）"),
-    "13104": (27720, 51480, 79200, 87120, "https://www.city.shinjuku.lg.jp/fukushi/file07_02_00006.html", "2026", ""),
-    "13105": (31600, 50300, 73300, 84300, "https://www.city.bunkyo.lg.jp/tetsuzuki/kaigo/hokensyou/hokenryou/hokenryougaku.html", "2026", ""),
-    "13111": (31680, 51480, 79200, 87120, "https://www.city.ota.tokyo.jp/seikatsu/fukushi/kaigo/kaigohoken.html", "2026", ""),
-    "13113": (20000, 35600, 60000, 75500, "https://www.city.shibuya.tokyo.jp/kenko/kaigo/kaigo-hoken/kaigo_hokenryo.html", "2026",
-              "渋谷区は区の公費投入で低所得段階が大きく軽減されている"),
-    "13117": (31324, 52836, 75480, 90600, "https://www.city.kita.lg.jp/socialcare-health/nursing/1001813/1001814.html", "2025",
-              "出典ページは令和7年度の表（同じ計画期間の料率）。令和8年度の表示は未照合"),
-    "13118": (37368, 56883, 83040, 91344, "https://www.city.arakawa.tokyo.jp/a029/kaigo/kaigohokenryo/hokenryo.html", "2026", ""),
-    "13119": (34000, 53500, 78200, 89900, "https://www.city.itabashi.tokyo.jp/kenko/kaigo/1003680/1003681.html", "2026",
-              "妻の第5段階は基準額（月額6,520円×12、100円未満切捨て）から算出（取得できた表に行がなかった）"),
-    "14100": (27000, 46470, 79440, 85000, "https://www.city.yokohama.lg.jp/kenko-iryo-fukushi/fukushi-kaigo/koreisha-kaigo/kaigo-hoken/heart-page.files/0304_20260605.pdf", "2026",
-              "横浜市は第6段階が基準額。表の段階番号は他市と異なる"),
-    "14130": (30210, 52990, 79090, 90960, "https://www.city.kawasaki.jp/350/cmsfiles/contents/0000125/125684/hokenryoudankai202408.pdf", "2026",
-              "段階番号は表の崩れで特定できず、料率（0.382・0.67・1.0・1.15）で対応づけた"),
-    "11100": (30700, 52600, 76800, 84500, "https://www.city.saitama.lg.jp/002/003/003/001/001/p002553.html", "2026", ""),
+    "13112": (36550, 48984, 75360, 94200, 105504, "https://www.city.setagaya.lg.jp/02061/2285.html", "2026", "夫は第7段階（180万円）・第8段階（265万円）"),
+    "13102": (33960, 49080, 75600, 92280, 109680, "https://www.city.chuo.lg.jp/documents/3517/2026hokenryou.pdf", "2026", "夫は第7段階（180万円）・第8段階（265万円）"),
+    "13103": (34560, 46080, 76800, 84480, 107520, "https://www.city.minato.tokyo.jp/kaigohoken/kenko/fukushi/kaigo/hokenryo.html", "2026",
+              "夫は第7段階（125〜190万円）・第9段階（250〜350万円）"),
+    "13104": (27720, 51480, 79200, 95040, 110880, "https://www.city.shinjuku.lg.jp/fukushi/file07_02_00006.html", "2026", "夫は第7段階（180万円）・第8段階（265万円）"),
+    "13105": (31600, 50300, 73300, 91700, 102700, "https://www.city.bunkyo.lg.jp/tetsuzuki/kaigo/hokensyou/hokenryou/hokenryougaku.html", "2026", "夫は第7段階（180万円）・第8段階（265万円）"),
+    "13111": (31680, 51480, 79200, 99000, 126720, "https://www.city.ota.tokyo.jp/seikatsu/fukushi/kaigo/kaigohoken.html", "2026", "夫は第7段階（180万円）・第9段階（260〜320万円）"),
+    "13113": (20000, 35600, 60000, 92600, 111100, "https://www.city.shibuya.tokyo.jp/kenko/kaigo/kaigo-hoken/kaigo_hokenryo.html", "2026",
+              "渋谷区は区の公費投入で低所得段階が大きく軽減されている。夫は第7段階（180万円）・第8段階（250〜375万円）"),
+    "13117": (31324, 52836, 75500, 101900, 120800, "https://www.city.kita.lg.jp/socialcare-health/nursing/1001813/1001814.html", "2025",
+              "出典ページは令和7年度の表（同じ計画期間の料率）。令和8年度の表示は未照合。夫は第7段階（125〜200万円）・第8段階（200〜300万円）"),
+    "13118": (37368, 56883, 83040, 107952, 128712, "https://www.city.arakawa.tokyo.jp/a029/kaigo/kaigohokenryo/hokenryo.html", "2026",
+              "夫は第7段階（125〜200万円）・第8段階（200〜350万円）"),
+    "13119": (34000, 53500, 78200, 97800, 113400, "https://www.city.itabashi.tokyo.jp/kenko/kaigo/1003680/1003681.html", "2026",
+              "妻の第5段階は基準額（月額6,520円×12、100円未満切捨て）から算出（取得できた表に行がなかった）。夫は第7段階・第8段階"),
+    "14100": (27000, 46470, 79440, 100880, 123130, "https://www.city.yokohama.lg.jp/kenko-iryo-fukushi/fukushi-kaigo/koreisha-kaigo/kaigo-hoken/kaigo-hoken-hiyo/kaigohokenryo.html", "2026",
+              "横浜市は第6段階が基準額で、段階番号は他市と異なる。夫は第9段階（160〜210万円）・第11段階（250〜320万円）"),
+    "14130": (30210, 52990, 79090, 98870, 118640, "https://www.city.kawasaki.jp/350/cmsfiles/contents/0000125/125684/hokenryoudankai202408.pdf", "2026",
+              "段階番号は表の崩れで特定できず、料率で対応づけた。夫は125〜200万円・200〜300万円の段階"),
+    "11100": (30700, 52600, 76800, 99900, 115300, "https://www.city.saitama.lg.jp/002/003/003/001/001/p002553.html", "2026", "夫は第7段階（180万円）・第8段階（265万円）"),
+    "13101": (32500, 46000, 67200, 87300, 100800, "https://www.city.chiyoda.lg.jp/koho/kurashi/hoken/riyosha/nofu/hokenryo-65.html", "2026",
+              "夫は第7段階（120〜210万円）・第8段階（210〜320万円）"),
+    "13106": (33900, 53400, 82800, 103500, 132500, "https://www.city.taito.lg.jp/kenkohukusi/korei/kaigohokenseido/shikumi/hokenryou.html", "2026",
+              "夫は第7段階（125〜200万円）・第8段階（200〜300万円）"),
+    "13110": (26040, 48360, 74400, 89280, 104160, "https://www.city.meguro.tokyo.jp/kaigohoken/kenkoufukushi/koureisha/65ijo.html", "2026",
+              "夫は第7段階（125〜210万円）・第8段階（210〜320万円）"),
+    "13116": (32364, 50964, 74400, 89280, 111600, "https://www.city.toshima.lg.jp/196/kenko/kaigo/kaigo/2108300935.html", "2026",
+              "夫は第7段階（120〜210万円）・第8段階（210〜320万円）"),
+    "13107": (29304, 54252, 79200, 99000, 132660, "https://www.city.sumida.lg.jp/kenko_fukushi/koureisya_kaigohoken/kaigo_riyou_houhou/kaigohokennryo.files/kaigohokenryoujapan.pdf", "2026",
+              "夫は第7段階（125〜190万円）・第9段階（250〜350万円）。低所得段階の金額は軽減後かどうかページに明記がない"),
+    "13120": (25680, 49680, 80040, 104160, 120120, "https://www.city.nerima.tokyo.jp/hokenfukushi/kaigohoken/hokenryo/65hokenryo.html", "2026",
+              "夫は第7段階（120〜210万円）・第8段階（210〜320万円）"),
+    "13122": (27165, 55977, 82320, 107016, 135828, "https://www.city.katsushika.lg.jp/kenkou/1000051/1002105/1002111.html", "2026",
+              "夫は第7段階（125〜200万円）・第8段階（200〜300万円）"),
+    "13123": (35520, 50160, 73200, 95160, 109800, "https://www.kaigo.city.edogawa.tokyo.jp/what/insurance-fee/", "2026",
+              "夫は第7段階（120〜210万円）・第8段階（210〜320万円）"),
+    "13115": (30720, 52680, 76800, 91440, 107520, "https://www.city.suginami.tokyo.jp/s040/1938.html", "2026",
+              "夫は第7段階（125〜210万円）・第8段階（210〜320万円）"),
+    "13114": (26300, 48900, 75200, 101600, 112900, "https://www.city.tokyo-nakano.lg.jp/reiki/reiki_honbun/q600RG00000578.html", "2026",
+              "出典は中野区介護保険条例の別表。夫は第8項（150〜200万円）・第9項（200〜350万円）"),
+    "13108": (29760, 48360, 74400, 96720, 119040, "https://www.city.koto.lg.jp/212101/fukushi/kaigohoken/sedo/documents/documents/r6tebikijapanese.pdf", "2026",
+              "出典は第9期（令和6〜8年度）の手引き。夫は第7段階（125〜200万円）・第8段階（200〜300万円）"),
+    "13109": (23400, 50700, 78000, 97500, 113100, "https://www.city.shinagawa.tokyo.jp/ct/pdf/20240515113026_5.pdf", "2026",
+              "出典は月額の表で、年額は月額×12の算出値。妻は第3段階、夫は第4段階（低所得）、中高は妻が第6段階・夫が第8段階（180万円）・第9段階（265万円）"),
 }
+
+_LOW_NOTE = "世帯全員が住民税非課税の段階（妻は年金等82.65万円超120万円以下、夫は120万円超）"
 
 
 def care1_premium(code: str, total: int):
+    """夫婦2人分の年額。自治体の表が未確認なら None。"""
     if code not in CARE1:
         return None
-    wl, hl, wm, hm = CARE1[code][:4]
-    h, w = senior_incomes(total)
-    return wl + hl if h <= 1_010_000 else wm + hm
+    wl, hl, wm, hm_mid, hm_high = CARE1[code][:5]
+    h, _w = senior_incomes(total)
+    if h <= 1_010_000:
+        return wl + hl
+    return wm + (hm_mid if h <= 2_000_000 else hm_high)
 
 
 EXAM_HOUSEHOLD = ("夫婦（40代後半〜50代・共働き・国保加入）と、高校3年生の子1人（17歳。受験生）。世帯の給与収入を夫6割・妻4割とし、"
@@ -434,10 +467,11 @@ def main():
                     note="第1号介護保険料（令和6〜8年度）の段階表を、公式ページでまだ確認できていない")
             else:
                 info = CARE1[code]
+                low = amt == info[0] + info[1]
                 add(code, sid, "long_term_care_premium_1", amt,
-                    note="第1号介護保険料（夫婦2人分・年額）。" + ("世帯全員が住民税非課税の段階（妻は年金等82.65万円超120万円以下、夫は120万円超）" if amt == info[0] + info[1] else "妻は本人非課税で世帯に課税者がいる段階、夫は本人課税で合計所得（年金所得を除く）が低い段階")
-                         + ("。" + info[6] if info[6] else ""),
-                    url=info[4], fy=info[5])
+                    note="第1号介護保険料（夫婦2人分・年額）。" + (_LOW_NOTE if low else "妻は本人非課税で世帯に課税者がいる段階。夫は本人課税で、年金所得を含む合計所得金額で判定")
+                         + ("。" + info[7] if info[7] and not low else ""),
+                    url=info[5], fy=info[6])
 
     with open("data/facts.csv", "w", encoding="utf-8", newline="") as f:
         w = csv.writer(f)
